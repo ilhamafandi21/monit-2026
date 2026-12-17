@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+connections.json
+ssh-password.key
+*.tmp

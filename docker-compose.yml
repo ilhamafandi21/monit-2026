@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sshmonitor
+      POSTGRES_USER: sshmonitor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sshmonitor -d sshmonitor"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build: .
+    image: sshmonitor:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: sshmonitor
+      DB_USER: sshmonitor
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DB_SSLMODE: disable
+      SSH_PASSWORD_KEY_FILE: /data/ssh-password.key
+      SSHMONITOR_ADDR: 0.0.0.0:8080
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    volumes:
+      - app_data:/data
+      - type: bind
+        source: ${SSH_DIR:?Set SSH_DIR in .env}/known_hosts
+        target: /home/app/.ssh/known_hosts
+        read_only: true
+
+volumes:
+  app_data:
+  postgres_data:

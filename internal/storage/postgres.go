@@ -1,0 +1,315 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	_ "github.com/lib/pq"
+
+	"sshmonitor/internal/sshcheck"
+)
+
+type Store struct {
+	db *sql.DB
+}
+
+type Workspace struct { ID string `json:"id"`; Title string `json:"title"` }
+
+func (s *Store) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
+ rows, err := s.db.QueryContext(ctx, `SELECT id, title FROM workspaces ORDER BY created_at, id`)
+ if err != nil { return nil, fmt.Errorf("query workspaces: %w", err) }; defer rows.Close()
+ items := make([]Workspace, 0)
+ for rows.Next() { var item Workspace; if err := rows.Scan(&item.ID, &item.Title); err != nil { return nil, err }; items = append(items, item) }
+ return items, rows.Err()
+}
+
+func (s *Store) AddWorkspace(ctx context.Context, workspace Workspace) error {
+ _, err := s.db.ExecContext(ctx, `INSERT INTO workspaces (id, title) VALUES ($1, $2)`, workspace.ID, workspace.Title)
+ if err != nil { return fmt.Errorf("insert workspace: %w", err) }; return nil
+}
+
+func (s *Store) WorkspaceExists(ctx context.Context, id string) (bool, error) {
+ var exists bool; err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = $1)`, id).Scan(&exists); return exists, err
+}
+
+type HistoryEntry struct {
+	WorkspaceID string `json:"workspaceId,omitempty"`
+	ID           int64     `json:"id"`
+	RunID        string    `json:"runId"`
+	ConnectionID string    `json:"connectionId,omitempty"`
+	Label        string    `json:"label"`
+	Host         string    `json:"host"`
+	Check        string    `json:"check"`
+	Output       string    `json:"output"`
+	Error        string    `json:"error,omitempty"`
+	Success      bool      `json:"success"`
+	Truncated    bool      `json:"truncated,omitempty"`
+	DurationMS   int64     `json:"durationMs"`
+	CreatedAt    time.Time `json:"createdAt"`
+}
+
+func Open(ctx context.Context, dataSource string) (*Store, error) {
+	db, err := sql.Open("postgres", dataSource)
+	if err != nil {
+		return nil, fmt.Errorf("open PostgreSQL connection: %w", err)
+	}
+	db.SetMaxOpenConns(10)
+	db.SetMaxIdleConns(5)
+	db.SetConnMaxLifetime(30 * time.Minute)
+
+	if err := db.PingContext(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("connect to PostgreSQL: %w", err)
+	}
+	store := &Store{db: db}
+	if err := store.migrate(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("initialize PostgreSQL schema: %w", err)
+	}
+	return store, nil
+}
+
+func (s *Store) Close() error {
+	return s.db.Close()
+}
+
+func (s *Store) ListConnections(ctx context.Context, workspaceID string) ([]sshcheck.Connection, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, label, host, username, port, command
+		FROM connections WHERE workspace_id = $1
+		ORDER BY created_at, id
+	`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("query connections: %w", err)
+	}
+	defer rows.Close()
+
+	connections := make([]sshcheck.Connection, 0)
+	for rows.Next() {
+		var connection sshcheck.Connection
+		if err := rows.Scan(
+			&connection.ID, &connection.Label, &connection.Host, &connection.Username,
+			&connection.Port, &connection.Command,
+		); err != nil {
+			return nil, fmt.Errorf("read connection: %w", err)
+		}
+		connections = append(connections, connection)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate connections: %w", err)
+	}
+	return connections, nil
+}
+
+func (s *Store) AddConnection(ctx context.Context, workspaceID string, connection sshcheck.Connection) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO connections (id, workspace_id, label, host, username, port, command)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`, connection.ID, workspaceID, connection.Label, connection.Host, connection.Username, connection.Port, connection.Command)
+	if err != nil {
+		return fmt.Errorf("insert connection: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) SaveConnectionPassword(ctx context.Context, id string, encryptedPassword []byte) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE connections SET password_encrypted = $1 WHERE id = $2
+	`, encryptedPassword, id)
+	if err != nil {
+		return false, fmt.Errorf("save encrypted SSH password: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("read updated connection count: %w", err)
+	}
+	return affected != 0, nil
+}
+
+func (s *Store) ListConnectionPasswords(ctx context.Context) (map[string][]byte, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, password_encrypted FROM connections WHERE password_encrypted IS NOT NULL
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("query encrypted SSH passwords: %w", err)
+	}
+	defer rows.Close()
+
+	passwords := make(map[string][]byte)
+	for rows.Next() {
+		var id string
+		var password []byte
+		if err := rows.Scan(&id, &password); err != nil {
+			return nil, fmt.Errorf("read encrypted SSH password: %w", err)
+		}
+		passwords[id] = password
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate encrypted SSH passwords: %w", err)
+	}
+	return passwords, nil
+}
+
+func (s *Store) UpdateConnectionCommand(ctx context.Context, workspaceID, id, command string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE connections SET command = $1 WHERE workspace_id = $2 AND id = $3
+	`, command, workspaceID, id)
+	if err != nil {
+		return false, fmt.Errorf("update connection command: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("read updated connection count: %w", err)
+	}
+	return affected != 0, nil
+}
+
+func (s *Store) DeleteConnection(ctx context.Context, workspaceID, id string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM connections WHERE workspace_id = $1 AND id = $2`, workspaceID, id)
+	if err != nil {
+		return false, fmt.Errorf("delete connection: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("read deleted connection count: %w", err)
+	}
+	return affected != 0, nil
+}
+
+func (s *Store) SaveHistory(ctx context.Context, entries []HistoryEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin history transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	for _, entry := range entries {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO check_history (
+				workspace_id, run_id, connection_id, label, host, check_name, output,
+				error, success, truncated, duration_ms
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		`,
+			entry.WorkspaceID, entry.RunID, entry.ConnectionID, entry.Label, entry.Host, entry.Check,
+			entry.Output, entry.Error, entry.Success, entry.Truncated, entry.DurationMS,
+		)
+		if err != nil {
+			return fmt.Errorf("insert check history: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit check history: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) ListHistory(ctx context.Context, workspaceID string, limit int) ([]HistoryEntry, error) {
+	if limit < 1 || limit > 100 {
+		limit = 50
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, workspace_id, run_id, COALESCE(connection_id, ''), label, host, check_name,
+		       output, error, success, truncated, duration_ms, created_at
+		FROM check_history WHERE workspace_id = $1
+		ORDER BY created_at DESC, id DESC
+		LIMIT $1
+	`, workspaceID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("query check history: %w", err)
+	}
+	defer rows.Close()
+
+	entries := make([]HistoryEntry, 0)
+	for rows.Next() {
+		var entry HistoryEntry
+		if err := rows.Scan(
+			&entry.ID, &entry.WorkspaceID, &entry.RunID, &entry.ConnectionID, &entry.Label, &entry.Host,
+			&entry.Check, &entry.Output, &entry.Error, &entry.Success, &entry.Truncated,
+			&entry.DurationMS, &entry.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("read check history: %w", err)
+		}
+		entries = append(entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate check history: %w", err)
+	}
+	return entries, nil
+}
+
+func (s *Store) migrate(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS workspaces (
+			id TEXT PRIMARY KEY,
+			title VARCHAR(80) NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`INSERT INTO workspaces (id, title) VALUES ('default', 'Default workspace') ON CONFLICT (id) DO NOTHING`,
+		`CREATE TABLE IF NOT EXISTS connections (
+			id TEXT PRIMARY KEY,
+			workspace_id TEXT NOT NULL DEFAULT 'default' REFERENCES workspaces(id),
+			label VARCHAR(60) NOT NULL,
+			host VARCHAR(253) NOT NULL,
+			username VARCHAR(64) NOT NULL DEFAULT '',
+			port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+			command TEXT NOT NULL DEFAULT 'hostname',
+			password_encrypted BYTEA,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`ALTER TABLE connections
+			ADD COLUMN IF NOT EXISTS command TEXT NOT NULL DEFAULT 'hostname'`,
+		`ALTER TABLE connections
+			ADD COLUMN IF NOT EXISTS password_encrypted BYTEA`,
+		`ALTER TABLE connections ADD COLUMN IF NOT EXISTS workspace_id TEXT`,
+		`UPDATE connections SET workspace_id = 'default' WHERE workspace_id IS NULL`,
+		`ALTER TABLE connections ALTER COLUMN workspace_id SET NOT NULL`,
+		`ALTER TABLE connections ALTER COLUMN workspace_id SET DEFAULT 'default'`,
+		`DO $$ BEGIN ALTER TABLE connections ADD CONSTRAINT connections_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+		`CREATE TABLE IF NOT EXISTS check_history (
+			id BIGSERIAL PRIMARY KEY,
+			workspace_id TEXT NOT NULL DEFAULT 'default' REFERENCES workspaces(id),
+			run_id TEXT NOT NULL,
+			connection_id TEXT NOT NULL,
+			label VARCHAR(60) NOT NULL,
+			host VARCHAR(253) NOT NULL,
+			check_name TEXT NOT NULL,
+			output TEXT NOT NULL DEFAULT '',
+			error TEXT NOT NULL DEFAULT '',
+			success BOOLEAN NOT NULL,
+			truncated BOOLEAN NOT NULL DEFAULT FALSE,
+			duration_ms BIGINT NOT NULL CHECK (duration_ms >= 0),
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`ALTER TABLE check_history ADD COLUMN IF NOT EXISTS workspace_id TEXT`,
+		`UPDATE check_history SET workspace_id = 'default' WHERE workspace_id IS NULL`,
+		`ALTER TABLE check_history ALTER COLUMN workspace_id SET NOT NULL`,
+		`ALTER TABLE check_history ALTER COLUMN workspace_id SET DEFAULT 'default'`,
+		`DO $$ BEGIN ALTER TABLE check_history ADD CONSTRAINT check_history_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+        `ALTER TABLE connections ALTER COLUMN command TYPE TEXT`,
+        `ALTER TABLE check_history ALTER COLUMN check_name TYPE TEXT`,
+        `ALTER TABLE check_history DROP CONSTRAINT IF EXISTS check_history_check_name_check`,
+		`CREATE INDEX IF NOT EXISTS check_history_created_at_idx ON check_history (created_at DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS check_history_run_id_idx ON check_history (run_id)`,
+	}
+	for _, statement := range statements {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply schema statement: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema transaction: %w", err)
+	}
+	return nil
+}

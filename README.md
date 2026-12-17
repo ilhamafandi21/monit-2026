@@ -1,2 +1,86 @@
-# monit-2026
-Aplikasi Monitoring Semi-Otomatis
+# SSH Monitor
+
+A lightweight Go web app for organizing SSH servers into workspaces and running their saved commands.
+
+## Requirements
+
+- Docker Desktop with Docker Compose, or Go 1.22+ and PostgreSQL 17+
+- OpenSSH client and `sshpass` available to the app
+- Server host keys already trusted in `known_hosts`
+
+## Run with Docker Compose
+
+1. Copy the example environment file and edit it:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Set a strong `POSTGRES_PASSWORD` and set `SSH_DIR` to the directory containing your `known_hosts` file. Keep `.env` private; it is excluded from Git.
+
+3. Start the app and database:
+
+   ```powershell
+   docker compose up -d --build
+   ```
+
+4. Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
+
+The app listens on host loopback only. To use a different local port, set `APP_PORT` in `.env`. Rebuild after changing the application source:
+
+```powershell
+docker compose up -d --build app
+```
+
+## Workspaces
+
+- The workspace menu is below the SSH Monitor header. Select a workspace to open its connections, input form, run output, and history.
+- Select **+ Workspace**, enter a title, and the new empty workspace opens. Add SSH connections there with **Create**.
+- Workspace buttons wrap onto additional rows when they run out of horizontal space.
+- Each workspace has its own **Run** button. It runs every connection saved in that workspace; while it runs, the button changes to **Cancel**.
+- **Run All** runs every workspace. It changes to **Cancel All** while the operation is active.
+- The **Run** button in the connection panel runs only the selected connections in the open workspace. It also changes to **Cancel** while running.
+- Connections, saved commands, and run history are isolated by workspace. The selected workspace is remembered in this browser.
+- Existing connections and history are assigned to **Default workspace** automatically during the database migration.
+
+## Connections and SSH commands
+
+To add a server, enter its IPv4 address, SSH username, password, port, and command, then choose **Tambah server**. **Test Connection** checks SSH access using the current host, username, password, and port without creating a saved connection.
+
+SSH passwords are encrypted before being stored in PostgreSQL. The encryption key is generated automatically and stored in the persistent `app_data` Docker volume. Preserve this volume together with `postgres_data` when backing up or moving the installation. Losing the key makes saved passwords unreadable.
+
+OpenSSH enforces strict host-key checking. Add and verify server host keys in the mounted `known_hosts` file before connecting. Each connection command is sent to its configured SSH server as entered. Commands have a 15-second timeout; up to five connections run concurrently per workspace run.
+
+Run output and errors are stored in PostgreSQL history. Protect the database volume and its backups accordingly.
+
+## Stop and data
+
+Stop containers while preserving data:
+
+```powershell
+docker compose down
+```
+
+Delete both persistent Docker volumes and all stored connections, passwords, workspace data, and history:
+
+```powershell
+docker compose down -v
+```
+
+## Run without Docker
+
+Configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, and `DB_SSLMODE`, then run:
+
+```powershell
+go run ./cmd/monitor
+```
+
+The default address is `http://127.0.0.1:8080`. Set `SSHMONITOR_ADDR` to override it. PostgreSQL must be available, and both `ssh` and `sshpass` must be in `PATH`.
+
+## Project layout
+
+- `cmd/monitor`: application entry point
+- `internal/app`: HTTP API, workspace handling, and embedded web UI
+- `internal/sshcheck`: SSH validation and command execution
+- `internal/storage`: PostgreSQL persistence and schema migration
+- `Dockerfile`: multi-stage image build and non-root runtime

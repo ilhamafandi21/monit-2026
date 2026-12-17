@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>SSH Monitor</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="SSH Monitor beranda">
+        <span class="brand-mark" aria-hidden="true">&gt;_</span>
+        <span>ssh<span class="brand-light">monitor</span></span>
+      </a>
+      <span class="local-pill"><span class="pulse"></span> LOCAL SESSION</span>
+    </header>
+
+    <nav class="workspace-menu" aria-label="Workspace">
+      <div id="workspace-list" class="workspace-list"></div>
+      <div class="workspace-menu-actions">
+        <button id="create-workspace" class="text-button" type="button">+ Workspace</button>
+        <button id="run-all-button" class="button button-muted" type="button">Run All</button>
+      </div>
+    </nav>
+
+    <section class="panel connection-panel">
+      <div class="control-bar">
+        <button id="toggle-create" class="toolbar-button" type="button"><span>＋</span> Create</button>
+        <button id="run-button" class="toolbar-button run-toolbar-button" type="button"><span>▶</span> Run</button>
+        <button id="toggle-all" class="toolbar-button select-toolbar-button" type="button">Select all</button>
+        <span class="connection-total"><span id="connection-count">0</span> connections</span>
+      </div>
+
+      <div id="connection-list" class="connection-list" aria-live="polite"></div>
+      <div id="empty-state" class="empty-state" hidden>
+        <span class="empty-icon" aria-hidden="true">⌁</span>
+        <strong>Belum ada koneksi</strong>
+        <span>Tambahkan server pertama untuk mulai memantau.</span>
+      </div>
+
+      <form id="connection-form" class="add-form" hidden>
+        <div class="form-heading">
+          <span class="add-icon" aria-hidden="true">+</span>
+          <div><strong>Tambah koneksi</strong><span>Profil dan command tersimpan di PostgreSQL; password hanya di memori sesi.</span></div>
+        </div>
+        <div class="form-grid">
+          <label>IP address<input name="host" placeholder="192.168.1.10" maxlength="15" inputmode="decimal" required></label>
+          <label>Username<input name="username" placeholder="deploy" maxlength="64" required></label>
+          <label>Password<input name="password" type="password" autocomplete="new-password" maxlength="1024" required></label>
+          <label>Port SSH<input name="port" type="number" value="22" min="1" max="65535" required></label>
+        </div>
+        <label class="profile-command-label" for="profile-command">Command koneksi ini</label>
+        <textarea id="profile-command" name="command" rows="2" maxlength="4096" required>hostname</textarea>
+        <p class="command-hint">Masukkan command shell yang ingin dijalankan pada server ini.</p>
+        <div class="form-footer">
+          <p>Password tidak disimpan di PostgreSQL dan akan hilang saat container direstart.</p>
+          <div class="form-actions">
+            <button id="test-connection" class="button button-muted" type="button">Test Connection</button>
+            <button class="button button-muted" type="submit"><span>+</span> Tambah server</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <section id="results-section" class="results-section" hidden>
+      <div class="section-heading results-heading">
+        <div><p class="eyebrow">LATEST RUN</p><h2>Output per server</h2></div>
+        <span id="results-summary" class="results-summary"></span>
+      </div>
+      <div id="results-list" class="results-list"></div>
+    </section>
+
+    <section class="history-section">
+      <div class="section-heading results-heading">
+        <div><p class="eyebrow">POSTGRESQL</p><h2>Riwayat pemeriksaan</h2></div>
+        <button id="refresh-history" class="text-button" type="button">Muat ulang</button>
+      </div>
+      <div id="history-list" class="results-list"></div>
+      <div id="history-empty" class="history-empty" hidden>Belum ada riwayat pemeriksaan tersimpan.</div>
+    </section>
+
+    <footer class="footer"><span>SSH MONITOR <span class="footer-separator">/</span> LOCAL &amp; LIGHTWEIGHT</span><span>Host key diverifikasi oleh OpenSSH</span></footer>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

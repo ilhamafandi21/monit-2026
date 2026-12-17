@@ -1,0 +1,10 @@
+.git
+.ssh
+**/.ssh
+connections.json
+*.tmp
+*.pem
+id_*
+known_hosts
+.env
+.env.*

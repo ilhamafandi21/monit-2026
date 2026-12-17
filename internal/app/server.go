@@ -1,0 +1,568 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+
+	"sshmonitor/internal/sshcheck"
+	"sshmonitor/internal/storage"
+)
+
+//go:embed web/*
+var webFiles embed.FS
+
+const maxConnections = 100
+
+type Server struct {
+	db               *storage.Store
+	passwordCipher   *credentialCipher
+	credentialsMu    sync.RWMutex
+	sessionPasswords map[string]string
+	handler          http.Handler
+}
+
+func New(db *storage.Store) (*Server, error) {
+	if db == nil {
+		return nil, errors.New("PostgreSQL store is required")
+	}
+	if err := sshcheck.IsSSHAvailable(); err != nil {
+		return nil, err
+	}
+	cipher, err := newCredentialCipher(os.Getenv("SSH_PASSWORD_KEY_FILE"))
+	if err != nil {
+		return nil, err
+	}
+	server := &Server{db: db, passwordCipher: cipher, sessionPasswords: make(map[string]string)}
+	encryptedPasswords, err := db.ListConnectionPasswords(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	for id, encrypted := range encryptedPasswords {
+		password, err := cipher.decrypt(encrypted)
+		if err != nil {
+			return nil, fmt.Errorf("load saved password for connection %s: %w", id, err)
+		}
+		server.sessionPasswords[id] = password
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", server.handleIndex)
+	staticFiles, err := fs.Sub(webFiles, "web")
+	if err != nil {
+		return nil, fmt.Errorf("load web assets: %w", err)
+	}
+	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFiles))))
+	mux.HandleFunc("/api/connections", server.handleConnections)
+	mux.HandleFunc("/api/connections/", server.handleConnection)
+	mux.HandleFunc("/api/workspaces", server.handleWorkspaces)
+	mux.HandleFunc("/api/test-connection", server.handleTestConnection)
+	mux.HandleFunc("/api/run", server.handleRun)
+	mux.HandleFunc("/api/history", server.handleHistory)
+	server.handler = localOnly(mux)
+	return server, nil
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	http.ServeFileFS(w, r, webFiles, "web/index.html")
+}
+
+func (s *Server) workspaceID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := strings.TrimSpace(r.Header.Get("X-Workspace-ID"))
+	if id == "" { id = "default" }
+	exists, err := s.db.WorkspaceExists(r.Context(), id)
+	if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspace"); return "", false }
+	if !exists { writeError(w, http.StatusBadRequest, "workspace does not exist"); return "", false }
+	return id, true
+}
+
+func (s *Server) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		items, err := s.db.ListWorkspaces(r.Context())
+		if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspaces"); return }
+		writeJSON(w, http.StatusOK, map[string]interface{}{"workspaces": items})
+	case http.MethodPost:
+		var request struct { Title string `json:"title"` }
+		if !decodeJSON(w, r, &request) { return }
+		request.Title = strings.TrimSpace(request.Title)
+		if request.Title == "" || len([]rune(request.Title)) > 80 { writeError(w, http.StatusBadRequest, "workspace title must be between 1 and 80 characters"); return }
+		id, err := newID(); if err != nil { writeError(w, http.StatusInternalServerError, "could not create workspace ID"); return }
+		workspace := storage.Workspace{ID: id, Title: request.Title}
+		if err := s.db.AddWorkspace(r.Context(), workspace); err != nil { writeError(w, http.StatusInternalServerError, "could not save workspace"); return }
+		writeJSON(w, http.StatusCreated, workspace)
+	default: methodNotAllowed(w)
+	}
+}
+
+func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
+	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	switch r.Method {
+	case http.MethodGet:
+		connections, err := s.db.ListConnections(r.Context(), workspaceID)
+		if err != nil {
+			log.Printf("list connections: %v", err)
+			writeError(w, http.StatusInternalServerError, "could not load connections from PostgreSQL")
+			return
+		}
+		s.credentialsMu.RLock()
+		items := make([]map[string]interface{}, 0, len(connections))
+		for _, connection := range connections {
+			items = append(items, map[string]interface{}{
+				"id": connection.ID, "label": connection.Label, "host": connection.Host,
+				"username": connection.Username, "port": connection.Port,
+				"command": connection.Command, "hasPassword": s.sessionPasswords[connection.ID] != "",
+			})
+		}
+		s.credentialsMu.RUnlock()
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"connections": items,
+		})
+	case http.MethodPost:
+		var request struct {
+			Host     string `json:"host"`
+			Username string `json:"username"`
+			Password string `json:"password"`
+			Port     int    `json:"port"`
+			Command  string `json:"command"`
+		}
+		if !decodeJSON(w, r, &request) {
+			return
+		}
+		if request.Port == 0 {
+			request.Port = 22
+		}
+		connection := sshcheck.Connection{
+			Host: strings.TrimSpace(request.Host), Label: strings.TrimSpace(request.Host),
+			Username: strings.TrimSpace(request.Username), Port: request.Port,
+			Command: strings.TrimSpace(request.Command),
+		}
+		if err := sshcheck.ValidateConnection(connection); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := sshcheck.ValidatePassword(request.Password); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		id, err := newID()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not create connection ID")
+			return
+		}
+		connection.ID = id
+
+		connections, err := s.db.ListConnections(r.Context(), workspaceID)
+		if err != nil {
+			log.Printf("check connection capacity: %v", err)
+			writeError(w, http.StatusInternalServerError, "could not load connections from PostgreSQL")
+			return
+		}
+		if len(connections) >= maxConnections {
+			writeError(w, http.StatusConflict, "connection limit reached")
+			return
+		}
+		if err := s.db.AddConnection(r.Context(), workspaceID, connection); err != nil {
+			log.Printf("add connection: %v", err)
+			writeError(w, http.StatusInternalServerError, "could not save connection to PostgreSQL")
+			return
+		}
+		encryptedPassword, err := s.passwordCipher.encrypt(request.Password)
+		if err != nil {
+			log.Printf("encrypt SSH password: %v", err)
+			_, _ = s.db.DeleteConnection(r.Context(), workspaceID, connection.ID)
+			writeError(w, http.StatusInternalServerError, "could not secure SSH password")
+			return
+		}
+		if _, err := s.db.SaveConnectionPassword(r.Context(), connection.ID, encryptedPassword); err != nil {
+			log.Printf("save SSH password: %v", err)
+			_, _ = s.db.DeleteConnection(r.Context(), workspaceID, connection.ID)
+			writeError(w, http.StatusInternalServerError, "could not save SSH password to PostgreSQL")
+			return
+		}
+		s.credentialsMu.Lock()
+		s.sessionPasswords[connection.ID] = request.Password
+		s.credentialsMu.Unlock()
+		writeJSON(w, http.StatusCreated, map[string]interface{}{
+			"id": connection.ID, "label": connection.Label, "host": connection.Host,
+			"username": connection.Username, "port": connection.Port,
+			"command": connection.Command, "hasPassword": true,
+		})
+	default:
+		methodNotAllowed(w)
+	}
+}
+
+func (s *Server) handleConnection(w http.ResponseWriter, r *http.Request) {
+	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	path := strings.TrimPrefix(r.URL.Path, "/api/connections/")
+	parts := strings.Split(path, "/")
+	if len(parts) == 2 && parts[1] == "credentials" {
+		s.handleCredentials(w, r, parts[0])
+		return
+	}
+	if len(parts) == 2 && parts[1] == "command" {
+		s.handleCommand(w, r, parts[0])
+		return
+	}
+	if len(parts) != 1 || parts[0] == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w)
+		return
+	}
+	id := parts[0]
+
+	deleted, err := s.db.DeleteConnection(r.Context(), workspaceID, id)
+	if err != nil {
+		log.Printf("delete connection: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not delete connection from PostgreSQL")
+		return
+	}
+	if !deleted {
+		http.NotFound(w, r)
+		return
+	}
+	s.credentialsMu.Lock()
+	delete(s.sessionPasswords, id)
+	s.credentialsMu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var request struct {
+		Host     string `json:"host"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Port     int    `json:"port"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.Port == 0 {
+		request.Port = 22
+	}
+	connection := sshcheck.Connection{
+		Host: strings.TrimSpace(request.Host), Label: strings.TrimSpace(request.Host),
+		Username: strings.TrimSpace(request.Username), Port: request.Port,
+	}
+	if err := sshcheck.ValidateConnection(connection); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := sshcheck.ValidatePassword(request.Password); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	result := sshcheck.Run(r.Context(), connection, "true", request.Password)
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, id string) {
+	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	if r.Method != http.MethodPut {
+		methodNotAllowed(w)
+		return
+	}
+	if id == "" {
+		http.NotFound(w, r)
+		return
+	}
+	var request struct {
+		Command string `json:"command"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Command = strings.TrimSpace(request.Command)
+	if err := sshcheck.ValidateCheck(request.Command); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	updated, err := s.db.UpdateConnectionCommand(r.Context(), workspaceID, id, request.Command)
+	if err != nil {
+		log.Printf("update connection command: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not save command to PostgreSQL")
+		return
+	}
+	if !updated {
+		http.NotFound(w, r)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request, id string) {
+	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if id == "" {
+		http.NotFound(w, r)
+		return
+	}
+	var request struct {
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if err := sshcheck.ValidatePassword(request.Password); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	connections, err := s.db.ListConnections(r.Context(), workspaceID)
+	if err != nil {
+		log.Printf("load connection for password update: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not load connections from PostgreSQL")
+		return
+	}
+	found := false
+	for _, connection := range connections {
+		if connection.ID == id {
+			found = true
+			break
+		}
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	encryptedPassword, err := s.passwordCipher.encrypt(request.Password)
+	if err != nil {
+		log.Printf("encrypt SSH password: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not secure SSH password")
+		return
+	}
+	if _, err := s.db.SaveConnectionPassword(r.Context(), id, encryptedPassword); err != nil {
+		log.Printf("save SSH password: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not save SSH password to PostgreSQL")
+		return
+	}
+	s.credentialsMu.Lock()
+	s.sessionPasswords[id] = request.Password
+	s.credentialsMu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
+	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var request struct {
+		IDs []string `json:"ids"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if len(request.IDs) == 0 || len(request.IDs) > maxConnections {
+		writeError(w, http.StatusBadRequest, "select between 1 and 100 connections")
+		return
+	}
+
+	connections, err := s.db.ListConnections(r.Context(), workspaceID)
+	if err != nil {
+		log.Printf("load connections for SSH run: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not load connections from PostgreSQL")
+		return
+	}
+	byID := make(map[string]sshcheck.Connection, len(connections))
+	for _, connection := range connections {
+		byID[connection.ID] = connection
+	}
+	s.credentialsMu.RLock()
+	passwords := make(map[string]string, len(s.sessionPasswords))
+	for id, password := range s.sessionPasswords {
+		passwords[id] = password
+	}
+	s.credentialsMu.RUnlock()
+	selected := make([]sshcheck.Connection, 0, len(request.IDs))
+	seen := make(map[string]bool, len(request.IDs))
+	for _, id := range request.IDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		connection, ok := byID[id]
+		if !ok {
+			writeError(w, http.StatusBadRequest, "one or more selected connections no longer exist")
+			return
+		}
+		selected = append(selected, connection)
+	}
+
+	results := make([]sshcheck.Result, len(selected))
+	var workers sync.WaitGroup
+	limit := make(chan struct{}, 5)
+	for i, connection := range selected {
+		workers.Add(1)
+		go func(index int, connection sshcheck.Connection) {
+			defer workers.Done()
+			select {
+			case limit <- struct{}{}:
+				defer func() { <-limit }()
+			case <-r.Context().Done():
+				results[index] = sshcheck.Result{
+					ID: connection.ID, Label: connection.Label, Check: connection.Command,
+					Error: "request cancelled",
+				}
+				return
+			}
+			password := passwords[connection.ID]
+			if password == "" {
+				results[index] = sshcheck.Result{
+					ID: connection.ID, Label: connection.Label, Check: connection.Command,
+					Error: "SSH password must be entered for this session",
+				}
+				return
+			}
+			results[index] = sshcheck.Run(r.Context(), connection, connection.Command, password)
+		}(i, connection)
+	}
+	workers.Wait()
+	runID, err := newID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create run ID")
+		return
+	}
+	history := make([]storage.HistoryEntry, len(results))
+	for i, result := range results {
+		history[i] = storage.HistoryEntry{
+			WorkspaceID: workspaceID,
+			RunID: runID, ConnectionID: selected[i].ID, Label: selected[i].Label,
+			Host: selected[i].Host, Check: result.Check, Output: result.Output,
+			Error: result.Error, Success: result.Success, Truncated: result.Truncated,
+			DurationMS: result.DurationMS,
+		}
+	}
+	if err := s.db.SaveHistory(r.Context(), history); err != nil {
+		log.Printf("save SSH run history: %v", err)
+		writeError(w, http.StatusInternalServerError, "SSH checks ran, but their results could not be saved to PostgreSQL")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"runId": runID, "results": results})
+}
+
+func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
+	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	limit := 50
+	if value := r.URL.Query().Get("limit"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "limit must be an integer")
+			return
+		}
+		limit = parsed
+	}
+	entries, err := s.db.ListHistory(r.Context(), workspaceID, limit)
+	if err != nil {
+		log.Printf("list check history: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not load history from PostgreSQL")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"history": entries})
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, destination interface{}) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	decoder := json.NewDecoder(r.Body)
+	if err := decoder.Decode(destination); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return false
+	}
+	var extra interface{}
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "request must contain one JSON value")
+		return false
+	}
+	return true
+}
+
+func localOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			host = r.Host
+		}
+		if host != "localhost" && host != "127.0.0.1" {
+			http.Error(w, "local access only", http.StatusForbidden)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			parsedOrigin, err := url.Parse(origin)
+			if err != nil || parsedOrigin.Scheme != "http" || !strings.EqualFold(parsedOrigin.Host, r.Host) {
+				http.Error(w, "same-origin requests only", http.StatusForbidden)
+				return
+			}
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func newID() (string, error) {
+	var value [16]byte
+	if _, err := rand.Read(value[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(value[:]), nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, value interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		return
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
+func methodNotAllowed(w http.ResponseWriter) {
+	writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+}
