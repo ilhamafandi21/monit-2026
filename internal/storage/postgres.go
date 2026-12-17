@@ -34,6 +34,14 @@ func (s *Store) WorkspaceExists(ctx context.Context, id string) (bool, error) {
  var exists bool; err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = $1)`, id).Scan(&exists); return exists, err
 }
 
+func (s *Store) RenameWorkspace(ctx context.Context, id, title string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE workspaces SET title = $1 WHERE id = $2`, title, id)
+	if err != nil { return false, fmt.Errorf("rename workspace: %w", err) }
+	updated, err := result.RowsAffected()
+	if err != nil { return false, fmt.Errorf("read renamed workspace count: %w", err) }
+	return updated != 0, nil
+}
+
 func (s *Store) DeleteWorkspace(ctx context.Context, id string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil { return false, fmt.Errorf("begin workspace deletion: %w", err) }

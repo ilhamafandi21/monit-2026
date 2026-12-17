@@ -36,6 +36,7 @@ docker compose up -d --build app
 
 - The workspace menu is below the SSH Monitor header. Select a workspace to open its connections, input form, run output, and history.
 - Select **+ Workspace**, enter a title, and the new empty workspace opens. Add SSH connections there with **Create**.
+- Use **Edit** on a workspace to change its title.
 - Workspace buttons wrap onto additional rows when they run out of horizontal space.
 - Each workspace has its own **Run** button. It runs every connection saved in that workspace; while it runs, the button changes to **Cancel**.
 - Use the **X** button on a workspace to delete it. Confirming deletes that workspace's connections and check history permanently. **Default workspace** cannot be deleted.
@@ -47,6 +48,8 @@ docker compose up -d --build app
 ## Connections and SSH commands
 
 To add a server, enter its IPv4 address, SSH username, password, port, and command, then choose **Tambah server**. **Test Connection** checks SSH access using the current host, username, password, and port without creating a saved connection.
+
+Use the clone icon on a connection to prefill the new-connection form with its host, username, port, and command. The password field is cleared so you can enter the credentials for the new connection.
 
 SSH passwords are encrypted before being stored in PostgreSQL. The encryption key is generated automatically and stored in the persistent `app_data` Docker volume. Preserve this volume together with `postgres_data` when backing up or moving the installation. Losing the key makes saved passwords unreadable.
 

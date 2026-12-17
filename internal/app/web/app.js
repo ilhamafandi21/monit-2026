@@ -94,6 +94,15 @@ function renderConnections() {
     });
     chip.append(edit);
 
+    const clone = document.createElement("button");
+    clone.type = "button";
+    clone.className = "chip-icon-button";
+    clone.textContent = "\u29c9";
+    clone.title = `Clone ${connection.label}`;
+    clone.setAttribute("aria-label", clone.title);
+    clone.addEventListener("click", () => cloneConnection(connection));
+    chip.append(clone);
+
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "chip-icon-button chip-delete";
@@ -146,6 +155,18 @@ function renderConnections() {
     item.append(editor);
     connectionList.append(item);
   }
+}
+
+function cloneConnection(connection) {
+  form.elements.host.value = connection.host;
+  form.elements.username.value = connection.username;
+  form.elements.password.value = "";
+  form.elements.port.value = String(connection.port);
+  form.elements.command.value = connection.command;
+  form.hidden = false;
+  form.elements.host.focus();
+  form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  notify("Form clone siap diedit. Masukkan password untuk koneksi baru.");
 }
 
 async function loadConnections() {
@@ -349,6 +370,14 @@ function renderWorkspaceMenu() {
     open.setAttribute("aria-pressed", String(workspace.id === activeWorkspaceId));
     open.addEventListener("click", () => selectWorkspace(workspace.id));
     item.append(open);
+    const rename = document.createElement("button");
+    rename.type = "button";
+    rename.className = "workspace-rename";
+    rename.textContent = "Edit";
+    rename.title = `Edit judul workspace ${workspace.title}`;
+    rename.setAttribute("aria-label", rename.title);
+    rename.addEventListener("click", () => renameWorkspace(workspace));
+    item.append(rename);
     const run = document.createElement("button");
     run.type = "button";
     run.className = "workspace-run";
@@ -373,6 +402,22 @@ function renderWorkspaceMenu() {
   runButton.innerHTML = runControllers.has(activeWorkspaceId)
     ? '<span class="run-symbol">â—Œ</span> Cancel'
     : '<span class="run-symbol">â–¶</span> Run';
+}
+
+async function renameWorkspace(workspace) {
+  const title = window.prompt("Judul workspace:", workspace.title);
+  if (title === null || !title.trim() || title.trim() === workspace.title) return;
+  try {
+    await request(`/api/workspaces/${encodeURIComponent(workspace.id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ title: title.trim() }),
+    });
+    workspace.title = title.trim();
+    renderWorkspaceMenu();
+    notify("Judul workspace diperbarui.");
+  } catch (error) {
+    notify(error.message);
+  }
 }
 
 async function deleteWorkspace(workspace) {

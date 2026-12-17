@@ -126,17 +126,30 @@ func (s *Server) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleWorkspace(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/api/workspaces/")
 	if id == "" || strings.Contains(id, "/") { http.NotFound(w, r); return }
-	if r.Method != http.MethodDelete { methodNotAllowed(w); return }
-	if id == "default" { writeError(w, http.StatusConflict, "Default workspace cannot be deleted"); return }
-	connections, err := s.db.ListConnections(r.Context(), id)
-	if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspace connections"); return }
-	deleted, err := s.db.DeleteWorkspace(r.Context(), id)
-	if err != nil { log.Printf("delete workspace: %v", err); writeError(w, http.StatusInternalServerError, "could not delete workspace"); return }
-	if !deleted { http.NotFound(w, r); return }
-	s.credentialsMu.Lock()
-	for _, connection := range connections { delete(s.sessionPasswords, connection.ID) }
-	s.credentialsMu.Unlock()
-	w.WriteHeader(http.StatusNoContent)
+	switch r.Method {
+	case http.MethodPut:
+		var request struct { Title string `json:"title"` }
+		if !decodeJSON(w, r, &request) { return }
+		request.Title = strings.TrimSpace(request.Title)
+		if request.Title == "" || len([]rune(request.Title)) > 80 { writeError(w, http.StatusBadRequest, "workspace title must be between 1 and 80 characters"); return }
+		updated, err := s.db.RenameWorkspace(r.Context(), id, request.Title)
+		if err != nil { log.Printf("rename workspace: %v", err); writeError(w, http.StatusInternalServerError, "could not rename workspace"); return }
+		if !updated { http.NotFound(w, r); return }
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodDelete:
+		if id == "default" { writeError(w, http.StatusConflict, "Default workspace cannot be deleted"); return }
+		connections, err := s.db.ListConnections(r.Context(), id)
+		if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspace connections"); return }
+		deleted, err := s.db.DeleteWorkspace(r.Context(), id)
+		if err != nil { log.Printf("delete workspace: %v", err); writeError(w, http.StatusInternalServerError, "could not delete workspace"); return }
+		if !deleted { http.NotFound(w, r); return }
+		s.credentialsMu.Lock()
+		for _, connection := range connections { delete(s.sessionPasswords, connection.ID) }
+		s.credentialsMu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		methodNotAllowed(w)
+	}
 }
 
 func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
