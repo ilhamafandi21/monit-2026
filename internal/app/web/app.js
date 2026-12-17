@@ -97,7 +97,7 @@ function renderConnections() {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "chip-icon-button chip-delete";
-    remove.textContent = "×";
+    remove.textContent = "\u00d7";
     remove.title = `Hapus ${connection.label}`;
     remove.setAttribute("aria-label", remove.title);
     remove.addEventListener("click", () => removeConnection(connection));
@@ -357,6 +357,15 @@ function renderWorkspaceMenu() {
     run.setAttribute("aria-label", `${running ? "Cancel" : "Run"} ${workspace.title}`);
     run.addEventListener("click", () => running ? runControllers.get(workspace.id)?.abort() : runWholeWorkspace(workspace));
     item.append(run);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "workspace-delete";
+    remove.textContent = "X";
+    remove.title = workspace.id === "default" ? "Default workspace tidak dapat dihapus" : `Hapus workspace ${workspace.title}`;
+    remove.setAttribute("aria-label", remove.title);
+    remove.disabled = workspace.id === "default" || running;
+    remove.addEventListener("click", () => deleteWorkspace(workspace));
+    item.append(remove);
     workspaceList.append(item);
   }
   runAllButton.textContent = runAllActive ? "Cancel All" : "Run All";
@@ -364,6 +373,24 @@ function renderWorkspaceMenu() {
   runButton.innerHTML = runControllers.has(activeWorkspaceId)
     ? '<span class="run-symbol">â—Œ</span> Cancel'
     : '<span class="run-symbol">â–¶</span> Run';
+}
+
+async function deleteWorkspace(workspace) {
+  const confirmed = window.confirm("Hapus workspace " + workspace.title + " beserta semua koneksi dan riwayat pemeriksaan? Tindakan ini tidak dapat dibatalkan.");
+  if (!confirmed) return;
+  try {
+    await request(`/api/workspaces/${encodeURIComponent(workspace.id)}`, { method: "DELETE" });
+    if (activeWorkspaceId === workspace.id) {
+      activeWorkspaceId = "default";
+      localStorage.setItem("sshmonitor.workspace", activeWorkspaceId);
+      resultsSection.hidden = true;
+    }
+    await loadWorkspaces();
+    await Promise.all([loadConnections(), loadHistory()]);
+    notify("Workspace dihapus.");
+  } catch (error) {
+    notify(error.message);
+  }
 }
 
 function selectWorkspace(id) {

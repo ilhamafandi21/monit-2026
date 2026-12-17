@@ -38,6 +38,7 @@ docker compose up -d --build app
 - Select **+ Workspace**, enter a title, and the new empty workspace opens. Add SSH connections there with **Create**.
 - Workspace buttons wrap onto additional rows when they run out of horizontal space.
 - Each workspace has its own **Run** button. It runs every connection saved in that workspace; while it runs, the button changes to **Cancel**.
+- Use the **X** button on a workspace to delete it. Confirming deletes that workspace's connections and check history permanently. **Default workspace** cannot be deleted.
 - **Run All** runs every workspace. It changes to **Cancel All** while the operation is active.
 - The **Run** button in the connection panel runs only the selected connections in the open workspace. It also changes to **Cancel** while running.
 - Connections, saved commands, and run history are isolated by workspace. The selected workspace is remembered in this browser.

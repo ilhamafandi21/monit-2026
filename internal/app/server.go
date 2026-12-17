@@ -70,6 +70,7 @@ func New(db *storage.Store) (*Server, error) {
 	mux.HandleFunc("/api/connections", server.handleConnections)
 	mux.HandleFunc("/api/connections/", server.handleConnection)
 	mux.HandleFunc("/api/workspaces", server.handleWorkspaces)
+	mux.HandleFunc("/api/workspaces/", server.handleWorkspace)
 	mux.HandleFunc("/api/test-connection", server.handleTestConnection)
 	mux.HandleFunc("/api/run", server.handleRun)
 	mux.HandleFunc("/api/history", server.handleHistory)
@@ -120,6 +121,22 @@ func (s *Server) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusCreated, workspace)
 	default: methodNotAllowed(w)
 	}
+}
+
+func (s *Server) handleWorkspace(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimPrefix(r.URL.Path, "/api/workspaces/")
+	if id == "" || strings.Contains(id, "/") { http.NotFound(w, r); return }
+	if r.Method != http.MethodDelete { methodNotAllowed(w); return }
+	if id == "default" { writeError(w, http.StatusConflict, "Default workspace cannot be deleted"); return }
+	connections, err := s.db.ListConnections(r.Context(), id)
+	if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspace connections"); return }
+	deleted, err := s.db.DeleteWorkspace(r.Context(), id)
+	if err != nil { log.Printf("delete workspace: %v", err); writeError(w, http.StatusInternalServerError, "could not delete workspace"); return }
+	if !deleted { http.NotFound(w, r); return }
+	s.credentialsMu.Lock()
+	for _, connection := range connections { delete(s.sessionPasswords, connection.ID) }
+	s.credentialsMu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {

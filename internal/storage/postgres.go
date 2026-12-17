@@ -34,6 +34,24 @@ func (s *Store) WorkspaceExists(ctx context.Context, id string) (bool, error) {
  var exists bool; err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = $1)`, id).Scan(&exists); return exists, err
 }
 
+func (s *Store) DeleteWorkspace(ctx context.Context, id string) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil { return false, fmt.Errorf("begin workspace deletion: %w", err) }
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM check_history WHERE workspace_id = $1`, id); err != nil {
+		return false, fmt.Errorf("delete workspace history: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM connections WHERE workspace_id = $1`, id); err != nil {
+		return false, fmt.Errorf("delete workspace connections: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, id)
+	if err != nil { return false, fmt.Errorf("delete workspace: %w", err) }
+	deleted, err := result.RowsAffected()
+	if err != nil { return false, fmt.Errorf("read deleted workspace count: %w", err) }
+	if err := tx.Commit(); err != nil { return false, fmt.Errorf("commit workspace deletion: %w", err) }
+	return deleted != 0, nil
+}
+
 type HistoryEntry struct {
 	WorkspaceID string `json:"workspaceId,omitempty"`
 	ID           int64     `json:"id"`
