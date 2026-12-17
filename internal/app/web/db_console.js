@@ -5,8 +5,14 @@ const toggleDBFormButton = document.querySelector("#toggle-db-form");
 const cancelDBFormButton = document.querySelector("#cancel-db-form");
 const dbFormTitle = document.querySelector("#db-form-title");
 const testDBFormButton = document.querySelector("#test-db-form");
+const selectAllDBConnections = document.querySelector("#db-select-all");
+const selectedDBCount = document.querySelector("#db-selected-count");
+const runSelectedDBButton = document.querySelector("#db-run-selected");
+const runAllDBButton = document.querySelector("#db-run-all");
 let dbConnections = [];
 let clonedQueries = [];
+const selectedDBConnections = new Set();
+let dbConnectionsRunning = false;
 
 async function loadDBConnections() {
   try {
@@ -21,12 +27,28 @@ async function loadDBConnections() {
 function renderDBConnections() {
   dbConnectionList.replaceChildren();
   dbConnectionEmpty.hidden = dbConnections.length > 0;
+  for (const id of selectedDBConnections) {
+    if (!dbConnections.some((connection) => connection.id === id)) selectedDBConnections.delete(id);
+  }
+  updateDBSelectionControls();
 
   for (const connection of dbConnections) {
     const card = document.createElement("article");
     card.className = "db-connection-card";
+    card.dataset.connectionId = connection.id;
     const header = document.createElement("div");
     header.className = "db-connection-card-header";
+    const select = document.createElement("input");
+    select.type = "checkbox";
+    select.className = "db-connection-checkbox";
+    select.checked = selectedDBConnections.has(connection.id);
+    select.setAttribute("aria-label", `Pilih koneksi ${connection.name}`);
+    select.addEventListener("change", () => {
+      if (select.checked) selectedDBConnections.add(connection.id);
+      else selectedDBConnections.delete(connection.id);
+      updateDBSelectionControls();
+    });
+    header.append(select);
     const info = document.createElement("div");
     info.className = "db-connection-info";
     addText(info, "strong", "", `${connection.name} · ${connection.type.toUpperCase()}`);
@@ -35,6 +57,9 @@ function renderDBConnections() {
 
     const connectionActions = document.createElement("div");
     connectionActions.className = "db-connection-actions";
+    const run = createDBButton("Run", "button button-primary db-card-run");
+    run.addEventListener("click", () => runDBConnectionBatch([connection], run));
+    connectionActions.append(run);
     const edit = createDBButton("\u270e", "db-icon-button");
     edit.title = "Edit koneksi";
     edit.setAttribute("aria-label", `Edit ${connection.name}`);
@@ -52,6 +77,9 @@ function renderDBConnections() {
     connectionActions.append(remove);
     header.append(connectionActions);
     card.append(header);
+    const runOutput = document.createElement("div");
+    runOutput.className = "db-connection-run-output";
+    card.append(runOutput);
 
     const queryDetails = document.createElement("details");
     queryDetails.className = "db-query-details";
@@ -70,6 +98,92 @@ function renderDBConnections() {
     card.append(queryDetails);
     dbConnectionList.append(card);
   }
+  setDBControlsDisabled(dbConnectionsRunning);
+}
+
+function updateDBSelectionControls() {
+  const selectedCount = dbConnections.filter((connection) => selectedDBConnections.has(connection.id)).length;
+  selectedDBCount.textContent = `${selectedCount} dipilih`;
+  selectAllDBConnections.checked = dbConnections.length > 0 && selectedCount === dbConnections.length;
+  selectAllDBConnections.indeterminate = selectedCount > 0 && selectedCount < dbConnections.length;
+  runSelectedDBButton.disabled = selectedCount === 0 || dbConnectionsRunning;
+  runAllDBButton.disabled = dbConnections.length === 0 || dbConnectionsRunning;
+}
+
+function setDBControlsDisabled(disabled) {
+  dbConnectionsRunning = disabled;
+  selectAllDBConnections.disabled = disabled || dbConnections.length === 0;
+  for (const button of dbConnectionList.querySelectorAll(".db-connection-checkbox, .db-connection-actions button")) button.disabled = disabled;
+  updateDBSelectionControls();
+}
+
+selectAllDBConnections.addEventListener("change", () => {
+  selectedDBConnections.clear();
+  if (selectAllDBConnections.checked) {
+    for (const connection of dbConnections) selectedDBConnections.add(connection.id);
+  }
+  renderDBConnections();
+});
+
+runSelectedDBButton.addEventListener("click", () => {
+  runDBConnectionBatch(dbConnections.filter((connection) => selectedDBConnections.has(connection.id)), runSelectedDBButton);
+});
+runAllDBButton.addEventListener("click", () => runDBConnectionBatch(dbConnections, runAllDBButton));
+
+async function runDBConnectionBatch(connections, sourceButton) {
+  if (!connections.length || dbConnectionsRunning) return;
+  setDBControlsDisabled(true);
+  const originalLabel = sourceButton.textContent;
+  sourceButton.textContent = "Running...";
+  try {
+    const outcomes = await Promise.all(connections.map((connection) => {
+      const card = dbConnectionList.querySelector(`[data-connection-id="${CSS.escape(connection.id)}"]`);
+      const run = card?.querySelector(".db-card-run");
+      return run ? runDBConnection(connection, run, card.querySelector(".db-connection-run-output")) : Promise.resolve(false);
+    }));
+    const succeeded = outcomes.filter(Boolean).length;
+    notify(`Selesai: ${succeeded}/${connections.length} koneksi berhasil menjalankan query.`);
+  } finally {
+    sourceButton.textContent = originalLabel;
+    setDBControlsDisabled(false);
+  }
+}
+
+async function runDBConnection(connection, button, output) {
+  if (!connection.queries?.length || !output) {
+    notify(`Koneksi ${connection.name} belum memiliki query.`);
+    return false;
+  }
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = "...";
+  output.replaceChildren();
+  let succeeded = true;
+  try {
+    for (const query of connection.queries) {
+      const line = addText(output, "div", "db-connection-run-line", `${query.name}: running...`);
+      try {
+        const result = await request(`/api/db-connections/${encodeURIComponent(connection.id)}/queries/${query.id}/run`, {
+          method: "POST",
+          body: JSON.stringify({ name: query.name, query: query.query || "" }),
+        });
+        if (!result.success) throw new Error(result.error || "Query gagal.");
+        const summary = result.result?.columns?.length
+          ? `${result.result.rows?.length || 0} baris | ${result.durationMs} ms`
+          : `${result.result?.rowsAffected ?? 0} baris terdampak | ${result.durationMs} ms`;
+        line.textContent = `${query.name}: ${summary}`;
+        line.classList.add("success");
+      } catch (error) {
+        succeeded = false;
+        line.textContent = `${query.name}: ${error.message}`;
+        line.classList.add("failure");
+      }
+    }
+  } finally {
+    button.disabled = dbConnectionsRunning;
+    button.textContent = originalLabel;
+  }
+  return succeeded;
 }
 
 function renderDBQuery(connection, query) {

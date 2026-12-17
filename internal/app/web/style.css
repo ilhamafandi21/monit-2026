@@ -74,6 +74,11 @@ button { cursor: pointer; }
 .db-console-module { display: grid; gap: 15px; padding-top: 18px; }
 .db-console-heading { margin-bottom: 2px; }
 .db-connection-form { padding: 20px; }
+.db-connection-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid #283630; border-radius: 8px; background: #141b19; }
+.db-select-all { display: flex; align-items: center; gap: 7px; color: #c5d1c9; font-size: 10px; cursor: pointer; }
+.db-select-all input, .db-connection-checkbox { width: 14px; height: 14px; accent-color: #82c894; cursor: pointer; }
+.db-selected-count { flex: 1; color: #819087; font: 10px var(--mono); }
+.db-connection-toolbar .button { min-height: 30px; padding: 0 10px; font-size: 10px; }
 .db-connection-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .db-connection-grid label { display: grid; min-width: 0; gap: 7px; color: #98a69e; font-size: 10px; }
 .db-connection-grid input, .db-connection-grid select { width: 100%; height: 36px; padding: 0 10px; outline: 0; border: 1px solid #303c37; border-radius: 7px; background: #111816; color: #e2ebe5; font-size: 11px; }
@@ -84,20 +89,26 @@ button { cursor: pointer; }
 .db-initial-query-label { margin-top: 14px; }
 .db-initial-query { min-height: 160px; }
 .db-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 15px; }
-.db-connection-list { display: grid; gap: 7px; }
-.db-connection-card { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 8px 14px; min-width: 0; padding: 10px 13px; border: 1px solid #283630; border-radius: 9px; background: #141b19; }
-.db-connection-card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.db-connection-info { min-width: 0; display: grid; gap: 5px; }
-.db-connection-info strong { overflow-wrap: anywhere; font-size: 13px; }
-.db-connection-info span { color: #819087; font: 10px var(--mono); overflow-wrap: anywhere; }
+.db-connection-list { display: grid; gap: 5px; }
+.db-connection-card { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 5px; min-width: 0; padding: 6px 9px; border: 1px solid #283630; border-radius: 7px; background: #141b19; }
+.db-connection-card-header { display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.db-connection-checkbox { margin: 0; }
+.db-connection-info { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 9px; }
+.db-connection-info strong { overflow: hidden; max-width: min(100%, 260px); text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.db-connection-info span { color: #819087; font: 9px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .db-connection-actions, .sql-editor-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .db-connection-actions .button, .sql-editor-actions .button { min-height: 31px; padding: 0 10px; }
-.db-icon-button { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid #303c37; border-radius: 7px; background: #111816; color: #c6d3ca; font-size: 17px; cursor: pointer; }
+.db-icon-button { display: grid; width: 26px; height: 26px; place-items: center; border: 1px solid #303c37; border-radius: 6px; background: #111816; color: #c6d3ca; font-size: 14px; cursor: pointer; }
 .db-icon-button:hover { border-color: #739c7f; color: #e5efe8; }
 .db-delete-button:hover { border-color: #a95c5c; color: #ffaaaa; }
 .db-query-details { grid-column: 1 / -1; border-top: 1px solid #27332d; padding-top: 7px; }
 .db-query-details summary { color: #91a096; font-size: 10px; cursor: pointer; }
 .db-query-details[open] { padding-top: 9px; }
+.db-connection-run-output { display: grid; gap: 3px; font: 9px var(--mono); }
+.db-connection-run-line { overflow-wrap: anywhere; color: #9baaa0; }
+.db-connection-run-line.success { color: #91dca1; }
+.db-connection-run-line.failure { color: var(--red); }
+.db-card-run { min-height: 26px !important; padding: 0 8px !important; font-size: 9px !important; }
 .sql-editor-label { display: block; margin-top: 14px; color: #97a49c; font-size: 10px; }
 .sql-query-list { display: grid; gap: 12px; }
 .sql-query-card { min-width: 0; padding: 12px; border: 1px solid #293730; border-radius: 9px; background: #101715; }

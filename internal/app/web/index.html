@@ -167,6 +167,12 @@
         <div><p class="eyebrow">ORACLE / POSTGRESQL / MYSQL</p><h2>DBeaver Connection</h2></div>
         <button id="toggle-db-form" class="button button-muted" type="button">+ Koneksi baru</button>
       </div>
+      <div class="db-connection-toolbar">
+        <label class="db-select-all"><input id="db-select-all" type="checkbox"><span>Pilih semua</span></label>
+        <span id="db-selected-count" class="db-selected-count">0 dipilih</span>
+        <button id="db-run-selected" class="button button-muted" type="button" disabled>Run checklist</button>
+        <button id="db-run-all" class="button button-primary" type="button" disabled>Run semua</button>
+      </div>
       <form id="db-connection-form" class="panel db-connection-form" hidden>
         <input name="id" type="hidden">
         <input name="initialQueryId" type="hidden">
