@@ -192,6 +192,20 @@ func (s *Store) UpdateConnectionCommand(ctx context.Context, workspaceID, id, co
 	return affected != 0, nil
 }
 
+func (s *Store) UpdateConnection(ctx context.Context, workspaceID string, connection sshcheck.Connection, encryptedPassword []byte, updatePassword bool) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE connections
+		SET label = $1, host = $1, username = $2, port = $3, command = $4,
+		    password_encrypted = CASE WHEN $5 THEN $6 ELSE password_encrypted END
+		WHERE workspace_id = $7 AND id = $8
+	`, connection.Label, connection.Username, connection.Port, connection.Command,
+		updatePassword, encryptedPassword, workspaceID, connection.ID)
+	if err != nil { return false, fmt.Errorf("update connection: %w", err) }
+	updated, err := result.RowsAffected()
+	if err != nil { return false, fmt.Errorf("read updated connection count: %w", err) }
+	return updated != 0, nil
+}
+
 func (s *Store) DeleteConnection(ctx context.Context, workspaceID, id string) (bool, error) {
 	result, err := s.db.ExecContext(ctx, `DELETE FROM connections WHERE workspace_id = $1 AND id = $2`, workspaceID, id)
 	if err != nil {
@@ -235,17 +249,24 @@ func (s *Store) SaveHistory(ctx context.Context, entries []HistoryEntry) error {
 	return nil
 }
 
-func (s *Store) ListHistory(ctx context.Context, workspaceID string, limit int) ([]HistoryEntry, error) {
-	if limit < 1 || limit > 100 {
-		limit = 50
+func (s *Store) CountHistory(ctx context.Context, workspaceID string) (int, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM check_history WHERE workspace_id = $1`, workspaceID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count check history: %w", err)
 	}
+	return count, nil
+}
+
+func (s *Store) ListHistory(ctx context.Context, workspaceID string, limit, offset int) ([]HistoryEntry, error) {
+	if limit < 1 || limit > 100 { limit = 15 }
+	if offset < 0 { offset = 0 }
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, workspace_id, run_id, COALESCE(connection_id, ''), label, host, check_name,
 		       output, error, success, truncated, duration_ms, created_at
 		FROM check_history WHERE workspace_id = $1
 		ORDER BY created_at DESC, id DESC
-		LIMIT $1
-	`, workspaceID, limit)
+		LIMIT $2 OFFSET $3
+	`, workspaceID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("query check history: %w", err)
 	}
@@ -327,6 +348,7 @@ func (s *Store) migrate(ctx context.Context) error {
         `ALTER TABLE check_history ALTER COLUMN check_name TYPE TEXT`,
         `ALTER TABLE check_history DROP CONSTRAINT IF EXISTS check_history_check_name_check`,
 		`CREATE INDEX IF NOT EXISTS check_history_created_at_idx ON check_history (created_at DESC, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS check_history_workspace_created_idx ON check_history (workspace_id, created_at DESC, id DESC)`,
 		`CREATE INDEX IF NOT EXISTS check_history_run_id_idx ON check_history (run_id)`,
 	}
 	for _, statement := range statements {

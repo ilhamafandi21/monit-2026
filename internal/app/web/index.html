@@ -43,7 +43,7 @@
       <form id="connection-form" class="add-form" hidden>
         <div class="form-heading">
           <span class="add-icon" aria-hidden="true">+</span>
-          <div><strong>Tambah koneksi</strong><span>Profil dan command tersimpan di PostgreSQL; password hanya di memori sesi.</span></div>
+          <div><strong>Tambah koneksi</strong><span>Profil tersimpan di PostgreSQL; password dienkripsi saat disimpan.</span></div>
         </div>
         <div class="form-grid">
           <label>IP address<input name="host" placeholder="192.168.1.10" maxlength="15" inputmode="decimal" required></label>
@@ -55,7 +55,7 @@
         <textarea id="profile-command" name="command" rows="2" maxlength="4096" required>hostname</textarea>
         <p class="command-hint">Masukkan command shell yang ingin dijalankan pada server ini.</p>
         <div class="form-footer">
-          <p>Password tidak disimpan di PostgreSQL dan akan hilang saat container direstart.</p>
+          <p>Password dienkripsi dan disimpan bersama profil koneksi.</p>
           <div class="form-actions">
             <button id="test-connection" class="button button-muted" type="button">Test Connection</button>
             <button class="button button-muted" type="submit"><span>+</span> Tambah server</button>
@@ -79,6 +79,11 @@
       </div>
       <div id="history-list" class="results-list"></div>
       <div id="history-empty" class="history-empty" hidden>Belum ada riwayat pemeriksaan tersimpan.</div>
+      <div id="history-pagination" class="history-pagination" hidden>
+        <button id="history-previous" class="text-button" type="button">Sebelumnya</button>
+        <span id="history-page-label" aria-live="polite"></span>
+        <button id="history-next" class="text-button" type="button">Berikutnya</button>
+      </div>
     </section>
 
     <footer class="footer"><span>SSH MONITOR <span class="footer-separator">/</span> LOCAL &amp; LIGHTWEIGHT</span><span>Host key diverifikasi oleh OpenSSH</span></footer>

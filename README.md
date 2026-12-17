@@ -51,11 +51,13 @@ To add a server, enter its IPv4 address, SSH username, password, port, and comma
 
 Use the clone icon on a connection to prefill the new-connection form with its host, username, port, and command. The password field is cleared so you can enter the credentials for the new connection.
 
+The connection edit panel contains all fields: IP address, username, password, SSH port, and command. Leave the password field blank to keep its current password. Use the eye icon to show or hide a password while entering it.
+
 SSH passwords are encrypted before being stored in PostgreSQL. The encryption key is generated automatically and stored in the persistent `app_data` Docker volume. Preserve this volume together with `postgres_data` when backing up or moving the installation. Losing the key makes saved passwords unreadable.
 
 OpenSSH enforces strict host-key checking. Add and verify server host keys in the mounted `known_hosts` file before connecting. Each connection command is sent to its configured SSH server as entered. Commands have a 15-second timeout; up to five connections run concurrently per workspace run.
 
-Run output and errors are stored in PostgreSQL history. Protect the database volume and its backups accordingly.
+Run output and errors are stored in PostgreSQL history, displayed 15 rows per page. Use the previous and next controls to browse additional entries. Protect the database volume and its backups accordingly.
 
 ## Stop and data
 

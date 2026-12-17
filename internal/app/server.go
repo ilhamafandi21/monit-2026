@@ -266,6 +266,10 @@ func (s *Server) handleConnection(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if r.Method == http.MethodPut {
+		s.handleUpdateConnection(w, r, workspaceID, parts[0])
+		return
+	}
 	if r.Method != http.MethodDelete {
 		methodNotAllowed(w)
 		return
@@ -285,6 +289,49 @@ func (s *Server) handleConnection(w http.ResponseWriter, r *http.Request) {
 	s.credentialsMu.Lock()
 	delete(s.sessionPasswords, id)
 	s.credentialsMu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request, workspaceID, id string) {
+	var request struct {
+		Host string `json:"host"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Port int `json:"port"`
+		Command string `json:"command"`
+	}
+	if !decodeJSON(w, r, &request) { return }
+	if request.Port == 0 { request.Port = 22 }
+	connection := sshcheck.Connection{
+		ID: id,
+		Host: strings.TrimSpace(request.Host),
+		Label: strings.TrimSpace(request.Host),
+		Username: strings.TrimSpace(request.Username),
+		Port: request.Port,
+		Command: strings.TrimSpace(request.Command),
+	}
+	if err := sshcheck.ValidateConnection(connection); err != nil { writeError(w, http.StatusBadRequest, err.Error()); return }
+	updatePassword := request.Password != ""
+	var encryptedPassword []byte
+	if updatePassword {
+		if err := sshcheck.ValidatePassword(request.Password); err != nil { writeError(w, http.StatusBadRequest, err.Error()); return }
+		var err error
+		encryptedPassword, err = s.passwordCipher.encrypt(request.Password)
+		if err != nil { writeError(w, http.StatusInternalServerError, "could not secure SSH password"); return }
+	} else {
+		s.credentialsMu.RLock()
+		hasPassword := s.sessionPasswords[id] != ""
+		s.credentialsMu.RUnlock()
+		if !hasPassword { writeError(w, http.StatusBadRequest, "SSH password is required for this connection"); return }
+	}
+	updated, err := s.db.UpdateConnection(r.Context(), workspaceID, connection, encryptedPassword, updatePassword)
+	if err != nil { log.Printf("update connection: %v", err); writeError(w, http.StatusInternalServerError, "could not update connection"); return }
+	if !updated { http.NotFound(w, r); return }
+	if updatePassword {
+		s.credentialsMu.Lock()
+		s.sessionPasswords[id] = request.Password
+		s.credentialsMu.Unlock()
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -515,7 +562,7 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
-	limit := 50
+	limit := 15
 	if value := r.URL.Query().Get("limit"); value != "" {
 		parsed, err := strconv.Atoi(value)
 		if err != nil {
@@ -524,13 +571,25 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = parsed
 	}
-	entries, err := s.db.ListHistory(r.Context(), workspaceID, limit)
+	if limit < 1 || limit > 100 { writeError(w, http.StatusBadRequest, "limit must be between 1 and 100"); return }
+	page := 1
+	if value := r.URL.Query().Get("page"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 1 { writeError(w, http.StatusBadRequest, "page must be a positive integer"); return }
+		page = parsed
+	}
+	total, err := s.db.CountHistory(r.Context(), workspaceID)
+	if err != nil { log.Printf("count check history: %v", err); writeError(w, http.StatusInternalServerError, "could not count history from PostgreSQL"); return }
+	lastPage := (total + limit - 1) / limit
+	if lastPage < 1 { lastPage = 1 }
+	if page > lastPage { page = lastPage }
+	entries, err := s.db.ListHistory(r.Context(), workspaceID, limit, (page-1)*limit)
 	if err != nil {
 		log.Printf("list check history: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not load history from PostgreSQL")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"history": entries})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"history": entries, "total": total, "page": page, "pageSize": limit})
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, destination interface{}) bool {

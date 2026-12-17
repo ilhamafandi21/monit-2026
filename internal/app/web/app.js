@@ -10,6 +10,10 @@ const resultsList = document.querySelector("#results-list");
 const resultsSummary = document.querySelector("#results-summary");
 const historyList = document.querySelector("#history-list");
 const historyEmpty = document.querySelector("#history-empty");
+const historyPagination = document.querySelector("#history-pagination");
+const historyPreviousButton = document.querySelector("#history-previous");
+const historyNextButton = document.querySelector("#history-next");
+const historyPageLabel = document.querySelector("#history-page-label");
 const toggleAllButton = document.querySelector("#toggle-all");
 const refreshHistoryButton = document.querySelector("#refresh-history");
 const toast = document.querySelector("#toast");
@@ -24,6 +28,9 @@ let workspaces = [];
 const runControllers = new Map();
 let runAllActive = false;
 let runAllController = null;
+let historyPage = 1;
+let historyTotal = 0;
+const historyPageSize = 15;
 
 async function request(path, options = {}) {
   const { workspaceId = activeWorkspaceId, ...fetchOptions } = options;
@@ -55,6 +62,45 @@ function addText(parent, tag, className, value) {
   parent.append(element);
   return element;
 }
+
+function addPasswordToggle(input) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "password-control";
+  input.replaceWith(wrapper);
+  wrapper.append(input);
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "password-toggle";
+  toggle.setAttribute("aria-label", "Tampilkan password");
+  toggle.title = "Tampilkan password";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const outline = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  outline.setAttribute("d", "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z");
+  outline.setAttribute("fill", "none");
+  outline.setAttribute("stroke", "currentColor");
+  outline.setAttribute("stroke-width", "1.7");
+  const pupil = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  pupil.setAttribute("cx", "12");
+  pupil.setAttribute("cy", "12");
+  pupil.setAttribute("r", "3");
+  pupil.setAttribute("fill", "none");
+  pupil.setAttribute("stroke", "currentColor");
+  pupil.setAttribute("stroke-width", "1.7");
+  svg.append(outline, pupil);
+  toggle.append(svg);
+  toggle.addEventListener("click", () => {
+    const visible = input.type === "password";
+    input.type = visible ? "text" : "password";
+    toggle.setAttribute("aria-label", visible ? "Sembunyikan password" : "Tampilkan password");
+    toggle.title = visible ? "Sembunyikan password" : "Tampilkan password";
+  });
+  wrapper.append(toggle);
+  return wrapper;
+}
+
+addPasswordToggle(form.elements.namedItem("password"));
 
 function renderConnections() {
   connectionList.replaceChildren();
@@ -113,45 +159,56 @@ function renderConnections() {
     chip.append(remove);
     item.append(chip);
 
-    if (!connection.hasPassword) {
-      const credentialForm = document.createElement("form");
-      credentialForm.className = "credential-entry";
-      const password = document.createElement("input");
-      password.type = "password";
-      password.autocomplete = "new-password";
-      password.placeholder = "Password SSH untuk disimpan";
-      password.required = true;
-      password.setAttribute("aria-label", `Password SSH ${connection.host}`);
-      const savePassword = document.createElement("button");
-      savePassword.type = "submit";
-      savePassword.className = "button button-muted";
-      savePassword.textContent = "Simpan password";
-      credentialForm.append(password, savePassword);
-      credentialForm.addEventListener("submit", (event) => {
-        event.preventDefault();
-        setSessionPassword(connection, password.value);
-      });
-      editor.append(credentialForm);
-    }
-
-    const commandForm = document.createElement("form");
-    commandForm.className = "profile-command";
+    const editForm = document.createElement("form");
+    editForm.className = "profile-edit-form";
+    const grid = document.createElement("div");
+    grid.className = "profile-edit-grid";
+    const addField = (title, name, value, type = "text") => {
+      const label = document.createElement("label");
+      label.append(document.createTextNode(title));
+      const input = document.createElement("input");
+      input.name = name;
+      input.type = type;
+      input.value = value;
+      input.required = true;
+      if (name === "host") { input.maxLength = 15; input.inputMode = "decimal"; }
+      if (name === "username") input.maxLength = 64;
+      if (name === "port") { input.min = "1"; input.max = "65535"; }
+      label.append(input);
+      grid.append(label);
+      return input;
+    };
+    addField("IP address", "host", connection.host);
+    addField("Username", "username", connection.username);
+    const password = addField("Password SSH", "password", "", "password");
+    password.autocomplete = "new-password";
+    password.maxLength = 1024;
+    password.required = !connection.hasPassword;
+    password.placeholder = connection.hasPassword ? "Kosongkan jika tidak diubah" : "Password diperlukan";
+    addPasswordToggle(password);
+    addField("Port SSH", "port", String(connection.port), "number");
+    editForm.append(grid);
+    const commandLabel = document.createElement("label");
+    commandLabel.className = "profile-edit-command";
+    commandLabel.append(document.createTextNode("Command koneksi"));
     const command = document.createElement("textarea");
-    command.rows = 1;
+    command.name = "command";
+    command.rows = 2;
     command.maxLength = 4096;
     command.required = true;
     command.value = connection.command;
-    command.setAttribute("aria-label", `Command ${connection.host}`);
-    const saveCommand = document.createElement("button");
-    saveCommand.type = "submit";
-    saveCommand.className = "button button-muted";
-    saveCommand.textContent = "Simpan command";
-    commandForm.append(command, saveCommand);
-    commandForm.addEventListener("submit", (event) => {
+    commandLabel.append(command);
+    editForm.append(commandLabel);
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "button button-muted";
+    save.textContent = "Simpan perubahan";
+    editForm.append(save);
+    editForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      updateConnectionCommand(connection, command.value);
+      updateConnection(connection, new FormData(editForm));
     });
-    editor.append(commandForm);
+    editor.append(editForm);
     item.append(editor);
     connectionList.append(item);
   }
@@ -179,10 +236,17 @@ async function loadConnections() {
   }
 }
 
-async function loadHistory() {
+async function loadHistory(page = historyPage) {
   try {
-    const data = await request("/api/history?limit=50");
+    const data = await request(`/api/history?page=${page}&limit=${historyPageSize}`);
+    historyPage = data.page || 1;
+    historyTotal = data.total || 0;
     renderHistory(data.history || []);
+    const pageCount = Math.max(1, Math.ceil(historyTotal / historyPageSize));
+    historyPagination.hidden = historyTotal <= historyPageSize;
+    historyPageLabel.textContent = `Halaman ${historyPage} dari ${pageCount} - ${historyTotal} riwayat`;
+    historyPreviousButton.disabled = historyPage <= 1;
+    historyNextButton.disabled = historyPage >= pageCount;
   } catch (error) {
     notify(error.message);
   }
@@ -202,29 +266,27 @@ async function removeConnection(connection) {
   }
 }
 
-async function setSessionPassword(connection, password) {
+async function updateConnection(connection, values) {
+  const updated = {
+    host: values.get("host").trim(),
+    username: values.get("username").trim(),
+    password: values.get("password"),
+    port: Number(values.get("port")),
+    command: values.get("command").trim(),
+  };
   try {
-    await request(`/api/connections/${encodeURIComponent(connection.id)}/credentials`, {
-      method: "POST",
-      body: JSON.stringify({ password }),
-    });
-    connection.hasPassword = true;
-    renderConnections();
-    notify("Password tersimpan aman dan akan tersedia setelah restart.");
-  } catch (error) {
-    notify(error.message);
-  }
-}
-
-async function updateConnectionCommand(connection, command) {
-  try {
-    await request(`/api/connections/${encodeURIComponent(connection.id)}/command`, {
+    await request(`/api/connections/${encodeURIComponent(connection.id)}`, {
       method: "PUT",
-      body: JSON.stringify({ command }),
+      body: JSON.stringify(updated),
     });
-    connection.command = command.trim();
+    connection.host = updated.host;
+    connection.label = updated.host;
+    connection.username = updated.username;
+    connection.port = updated.port;
+    connection.command = updated.command;
+    if (updated.password) connection.hasPassword = true;
     renderConnections();
-    notify("Command koneksi tersimpan di PostgreSQL.");
+    notify("Semua perubahan koneksi tersimpan.");
   } catch (error) {
     notify(error.message);
   }
@@ -331,7 +393,7 @@ runButton.addEventListener("click", async () => {
     });
     if (workspaceId === activeWorkspaceId) {
       renderResults(data.results || []);
-      await loadHistory();
+      await loadHistory(1);
     }
   } catch (error) {
     if (error.name === "AbortError") {
@@ -348,7 +410,9 @@ runButton.addEventListener("click", async () => {
   }
 });
 
-refreshHistoryButton.addEventListener("click", loadHistory);
+refreshHistoryButton.addEventListener("click", () => loadHistory());
+historyPreviousButton.addEventListener("click", () => loadHistory(Math.max(1, historyPage - 1)));
+historyNextButton.addEventListener("click", () => loadHistory(historyPage + 1));
 
 async function loadWorkspaces() {
   const data = await request("/api/workspaces");
@@ -431,7 +495,7 @@ async function deleteWorkspace(workspace) {
       resultsSection.hidden = true;
     }
     await loadWorkspaces();
-    await Promise.all([loadConnections(), loadHistory()]);
+    await Promise.all([loadConnections(), loadHistory(1)]);
     notify("Workspace dihapus.");
   } catch (error) {
     notify(error.message);
@@ -445,7 +509,7 @@ function selectWorkspace(id) {
   renderWorkspaceMenu();
   resultsSection.hidden = true;
   loadConnections();
-  loadHistory();
+  loadHistory(1);
 }
 
 async function runWholeWorkspace(workspace, batchSignal) {
@@ -481,7 +545,7 @@ async function runWorkspace(workspaceId, ids, renderActive) {
       body: JSON.stringify({ ids }),
     });
     if (renderActive && workspaceId === activeWorkspaceId) renderResults(data.results || []);
-    if (workspaceId === activeWorkspaceId) await loadHistory();
+    if (workspaceId === activeWorkspaceId) await loadHistory(1);
   } catch (error) {
     if (error.name === "AbortError") {
       if (renderActive && workspaceId === activeWorkspaceId) resultsSummary.textContent = "Pemeriksaan dibatalkan";
@@ -525,7 +589,7 @@ createWorkspaceButton.addEventListener("click", async () => {
     activeWorkspaceId = workspace.id;
     localStorage.setItem("sshmonitor.workspace", activeWorkspaceId);
     await loadWorkspaces();
-    await Promise.all([loadConnections(), loadHistory()]);
+    await Promise.all([loadConnections(), loadHistory(1)]);
     resultsSection.hidden = true;
     notify("Workspace dibuat.");
   } catch (error) {
