@@ -404,12 +404,23 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, id string
 
 func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request, id string) {
 	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
-	if r.Method != http.MethodPost {
-		methodNotAllowed(w)
+	if id == "" { http.NotFound(w, r); return }
+	if r.Method == http.MethodGet {
+		connections, err := s.db.ListConnections(r.Context(), workspaceID)
+		if err != nil { writeError(w, http.StatusInternalServerError, "could not load connections from PostgreSQL"); return }
+		found := false
+		for _, connection := range connections { if connection.ID == id { found = true; break } }
+		if !found { http.NotFound(w, r); return }
+		s.credentialsMu.RLock()
+		password := s.sessionPasswords[id]
+		s.credentialsMu.RUnlock()
+		if password == "" { writeError(w, http.StatusNotFound, "no saved SSH password for this connection"); return }
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, map[string]string{"password": password})
 		return
 	}
-	if id == "" {
-		http.NotFound(w, r)
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
 		return
 	}
 	var request struct {

@@ -51,7 +51,7 @@ To add a server, enter its IPv4 address, SSH username, password, port, and comma
 
 Use the clone icon on a connection to prefill the new-connection form with its host, username, port, and command. The password field is cleared so you can enter the credentials for the new connection.
 
-The connection edit panel contains all fields: IP address, username, password, SSH port, and command. Leave the password field blank to keep its current password. Use the eye icon to show or hide a password while entering it.
+The connection edit panel contains all fields: IP address, username, password, SSH port, and command. Opening the editor loads the saved password into its password field; use the eye icon to show or hide it. Clear the field to keep the current password unchanged.
 
 SSH passwords are encrypted before being stored in PostgreSQL. The encryption key is generated automatically and stored in the persistent `app_data` Docker volume. Preserve this volume together with `postgres_data` when backing up or moving the installation. Losing the key makes saved passwords unreadable.
 

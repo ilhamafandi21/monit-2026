@@ -134,9 +134,30 @@ function renderConnections() {
     edit.title = `Edit ${connection.label}`;
     edit.setAttribute("aria-label", edit.title);
     edit.setAttribute("aria-expanded", "false");
-    edit.addEventListener("click", () => {
-      editor.hidden = !editor.hidden;
+    edit.addEventListener("click", async () => {
+      const openEditor = editor.hidden;
+      if (openEditor && connection.hasPassword && !connection.passwordLoaded) {
+        edit.disabled = true;
+        try {
+          const credential = await request(`/api/connections/${encodeURIComponent(connection.id)}/credentials`);
+          connection.storedPassword = credential.password;
+          connection.passwordLoaded = true;
+        } catch (error) {
+          notify(error.message);
+          return;
+        } finally {
+          edit.disabled = false;
+        }
+      }
+      editor.hidden = !openEditor;
       edit.setAttribute("aria-expanded", String(!editor.hidden));
+      if (!editor.hidden) {
+        password.value = connection.storedPassword || "";
+      } else {
+        password.type = "password";
+        passwordToggle.setAttribute("aria-label", "Tampilkan password");
+        passwordToggle.title = "Tampilkan password";
+      }
     });
     chip.append(edit);
 
@@ -180,12 +201,12 @@ function renderConnections() {
     };
     addField("IP address", "host", connection.host);
     addField("Username", "username", connection.username);
-    const password = addField("Password SSH", "password", "", "password");
+    const password = addField("Password SSH", "password", connection.storedPassword || "", "password");
     password.autocomplete = "new-password";
     password.maxLength = 1024;
     password.required = !connection.hasPassword;
-    password.placeholder = connection.hasPassword ? "Kosongkan jika tidak diubah" : "Password diperlukan";
-    addPasswordToggle(password);
+    password.placeholder = connection.hasPassword ? "Password tersimpan" : "Password diperlukan";
+    const passwordToggle = addPasswordToggle(password).querySelector("button");
     addField("Port SSH", "port", String(connection.port), "number");
     editForm.append(grid);
     const commandLabel = document.createElement("label");
@@ -284,7 +305,11 @@ async function updateConnection(connection, values) {
     connection.username = updated.username;
     connection.port = updated.port;
     connection.command = updated.command;
-    if (updated.password) connection.hasPassword = true;
+    if (updated.password) {
+      connection.hasPassword = true;
+      connection.storedPassword = updated.password;
+      connection.passwordLoaded = true;
+    }
     renderConnections();
     notify("Semua perubahan koneksi tersimpan.");
   } catch (error) {
