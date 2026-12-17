@@ -17,6 +17,14 @@
       <span class="local-pill"><span class="pulse"></span> LOCAL SESSION</span>
     </header>
 
+    <nav class="module-menu" aria-label="Modul aplikasi">
+      <button class="module-tab active" type="button" data-module="ssh-module" aria-pressed="true">Monitoring SSH</button>
+      <button class="module-tab" type="button" data-module="url-checker-module" aria-pressed="false">URL Checker</button>
+      <button class="module-tab" type="button" data-module="db-console-module" aria-pressed="false">DBeaver Connection</button>
+    </nav>
+
+    <div id="ssh-module">
+
     <nav class="workspace-menu" aria-label="Workspace">
       <div id="workspace-list" class="workspace-list"></div>
       <div class="workspace-menu-actions">
@@ -99,9 +107,105 @@
       </div>
     </section>
 
+    </div>
+
+    <section id="url-checker-module" class="url-checker-module" hidden>
+      <section class="panel url-checker-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">HTTP / HTTPS</p><h2>URL Checker</h2></div>
+          <span id="url-checked-at" class="results-summary">Belum ada pemeriksaan</span>
+        </div>
+        <label class="url-list-label" for="url-list">Daftar URL <span>1 URL per baris, maksimal 100</span></label>
+        <textarea id="url-list" rows="9" placeholder="https://example.com&#10;https://status.example.com"></textarea>
+        <div class="url-checker-actions">
+          <button id="load-urls" class="button button-muted" type="button">Load</button>
+          <details class="url-more-menu">
+            <summary aria-label="Opsi URL Checker" title="Opsi lainnya">⋮</summary>
+            <button id="save-urls" class="button button-muted" type="button">Simpan URL</button>
+          </details>
+          <button id="run-url-check" class="button button-primary" type="button">Jalankan pemeriksaan</button>
+        </div>
+      </section>
+      <section class="url-checker-history">
+        <div class="section-heading results-heading url-results-heading">
+          <div><p class="eyebrow">HASIL PEMERIKSAAN</p><h2>Hasil run terakhir</h2></div>
+          <div class="url-copy-actions">
+            <button id="copy-url-errors" class="button button-muted" type="button" disabled>Salin URL gagal</button>
+            <button id="copy-all-urls" class="button button-muted" type="button" disabled>Salin semua URL</button>
+          </div>
+        </div>
+        <div id="url-run-results" class="results-list"></div>
+      </section>
+      <section class="url-checker-history">
+        <div class="section-heading results-heading">
+          <div><p class="eyebrow">POSTGRESQL</p><h2>Riwayat URL Checker</h2></div>
+          <button id="refresh-url-history" class="text-button" type="button">Muat ulang</button>
+        </div>
+        <div class="history-actions">
+          <label for="url-history-delete-period">Hapus riwayat</label>
+          <select id="url-history-delete-period">
+            <option value="hour">1 jam terakhir</option>
+            <option value="today">Hari ini</option>
+            <option value="3days">3 hari terakhir</option>
+            <option value="7days">7 hari terakhir</option>
+            <option value="all">Semua riwayat</option>
+          </select>
+          <button id="delete-url-history" class="button button-muted" type="button">Hapus</button>
+        </div>
+        <div id="url-history-list" class="results-list"></div>
+        <div id="url-history-empty" class="history-empty" hidden>Belum ada riwayat pemeriksaan URL.</div>
+        <div id="url-history-pagination" class="history-pagination" hidden>
+          <button id="url-history-previous" class="text-button" type="button">Sebelumnya</button>
+          <span id="url-history-page-label" aria-live="polite"></span>
+          <button id="url-history-next" class="text-button" type="button">Berikutnya</button>
+        </div>
+      </section>
+    </section>
+
+    <section id="db-console-module" class="db-console-module" hidden>
+      <div class="section-heading db-console-heading">
+        <div><p class="eyebrow">ORACLE / POSTGRESQL / MYSQL</p><h2>DBeaver Connection</h2></div>
+        <button id="toggle-db-form" class="button button-muted" type="button">+ Koneksi baru</button>
+      </div>
+      <form id="db-connection-form" class="panel db-connection-form" hidden>
+        <input name="id" type="hidden">
+        <input name="initialQueryId" type="hidden">
+        <div class="form-heading">
+          <span class="add-icon" aria-hidden="true">+</span>
+          <div><strong id="db-form-title">Tambah koneksi database</strong><span>Password disimpan dalam bentuk terenkripsi.</span></div>
+        </div>
+        <div class="db-connection-grid">
+          <label>Nama koneksi<input name="name" maxlength="80" placeholder="Production DB" required></label>
+          <label>Jenis database
+            <select name="type" required>
+              <option value="postgresql">PostgreSQL</option>
+              <option value="mysql">MySQL</option>
+              <option value="oracle">Oracle</option>
+            </select>
+          </label>
+          <label>Host<input name="host" placeholder="db.example.com" maxlength="253" required></label>
+          <label>Port<input name="port" type="number" min="1" max="65535" value="5432" required></label>
+          <label>Database / Service Name<input name="database" placeholder="appdb" maxlength="255" required></label>
+          <label>Username<input name="username" maxlength="128" required></label>
+          <label>Password<div class="password-control"><input name="password" type="password" autocomplete="new-password" maxlength="1024"><button class="password-toggle" type="button" aria-label="Tampilkan password" title="Tampilkan password"><span aria-hidden="true">◉</span></button></div></label>
+        </div>
+        <label class="db-initial-query-name">Nama query awal<input name="initialQueryName" maxlength="80" value="Query 1" required></label>
+        <label class="sql-editor-label db-initial-query-label">Query awal</label>
+        <textarea class="sql-editor db-initial-query" name="initialQuery" rows="8" spellcheck="false" placeholder="Tulis SQL untuk koneksi ini"></textarea>
+        <div class="db-form-actions">
+          <button id="cancel-db-form" class="button button-muted" type="button">Batal</button>
+          <button id="test-db-form" class="button button-muted" type="button">Test koneksi</button>
+          <button class="button button-primary" type="submit">Simpan koneksi</button>
+        </div>
+      </form>
+      <div id="db-connection-list" class="db-connection-list"></div>
+      <div id="db-connection-empty" class="history-empty">Belum ada koneksi database. Tambahkan koneksi Oracle, PostgreSQL, atau MySQL.</div>
+    </section>
+
     <footer class="footer"><span>SSH MONITOR <span class="footer-separator">/</span> LOCAL &amp; LIGHTWEIGHT</span><span>Host key diverifikasi oleh OpenSSH</span></footer>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </main>
   <script src="/static/app.js" defer></script>
+  <script src="/static/db_console.js" defer></script>
 </body>
 </html>

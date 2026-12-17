@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	_ "github.com/lib/pq"
@@ -222,29 +223,31 @@ func (s *Store) SaveHistory(ctx context.Context, entries []HistoryEntry) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin history transaction: %w", err)
-	}
-	defer tx.Rollback()
+	const fieldsPerEntry = 11
+	var query strings.Builder
+	query.WriteString(`INSERT INTO check_history (
+		workspace_id, run_id, connection_id, label, host, check_name, output,
+		error, success, truncated, duration_ms
+	) VALUES `)
+	query.Grow(len(entries) * 64)
+	args := make([]interface{}, 0, len(entries)*fieldsPerEntry)
 
-	for _, entry := range entries {
-		_, err := tx.ExecContext(ctx, `
-			INSERT INTO check_history (
-				workspace_id, run_id, connection_id, label, host, check_name, output,
-				error, success, truncated, duration_ms
-			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-		`,
-			entry.WorkspaceID, entry.RunID, entry.ConnectionID, entry.Label, entry.Host, entry.Check,
-			entry.Output, entry.Error, entry.Success, entry.Truncated, entry.DurationMS,
-		)
-		if err != nil {
-			return fmt.Errorf("insert check history: %w", err)
+	for index, entry := range entries {
+		if index > 0 {
+			query.WriteByte(',')
 		}
+		firstArg := index*fieldsPerEntry + 1
+		fmt.Fprintf(&query, "($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
+			firstArg, firstArg+1, firstArg+2, firstArg+3, firstArg+4, firstArg+5,
+			firstArg+6, firstArg+7, firstArg+8, firstArg+9, firstArg+10,
+		)
+		args = append(args,
+			entry.WorkspaceID, entry.RunID, entry.ConnectionID, entry.Label, entry.Host,
+			entry.Check, entry.Output, entry.Error, entry.Success, entry.Truncated, entry.DurationMS,
+		)
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit check history: %w", err)
+	if _, err := s.db.ExecContext(ctx, query.String(), args...); err != nil {
+		return fmt.Errorf("insert check history: %w", err)
 	}
 	return nil
 }
@@ -373,6 +376,45 @@ func (s *Store) migrate(ctx context.Context) error {
 		`CREATE INDEX IF NOT EXISTS check_history_created_at_idx ON check_history (created_at DESC, id DESC)`,
 		`CREATE INDEX IF NOT EXISTS check_history_workspace_created_idx ON check_history (workspace_id, created_at DESC, id DESC)`,
 		`CREATE INDEX IF NOT EXISTS check_history_run_id_idx ON check_history (run_id)`,
+		`CREATE TABLE IF NOT EXISTS url_checker_urls (
+			id BIGSERIAL PRIMARY KEY,
+			url TEXT NOT NULL,
+			position INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS url_check_history (
+			id BIGSERIAL PRIMARY KEY,
+			url TEXT NOT NULL,
+			status_code INTEGER NOT NULL DEFAULT 0,
+			success BOOLEAN NOT NULL,
+			duration_ms BIGINT NOT NULL DEFAULT 0,
+			error TEXT NOT NULL DEFAULT '',
+			checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS url_check_history_checked_at_idx ON url_check_history (checked_at DESC, id DESC)`,
+		`CREATE TABLE IF NOT EXISTS db_connections (
+			id TEXT PRIMARY KEY,
+			name VARCHAR(80) NOT NULL,
+			db_type VARCHAR(16) NOT NULL CHECK (db_type IN ('oracle', 'postgresql', 'mysql')),
+			host VARCHAR(253) NOT NULL,
+			port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+			database_name VARCHAR(255) NOT NULL,
+			username VARCHAR(128) NOT NULL,
+			sql_text TEXT NOT NULL DEFAULT '',
+			password_encrypted BYTEA NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE TABLE IF NOT EXISTS db_connection_queries (
+			id BIGSERIAL PRIMARY KEY,
+			connection_id TEXT NOT NULL REFERENCES db_connections(id) ON DELETE CASCADE,
+			name VARCHAR(80) NOT NULL,
+			sql_text TEXT NOT NULL DEFAULT '',
+			position INTEGER NOT NULL DEFAULT 0,
+			UNIQUE (connection_id, name)
+		)`,
+		`CREATE INDEX IF NOT EXISTS db_connection_queries_order_idx ON db_connection_queries (connection_id, position, id)`,
+		`INSERT INTO db_connection_queries (connection_id, name, sql_text, position)
+			SELECT c.id, 'Query 1', c.sql_text, 0 FROM db_connections c
+			WHERE NOT EXISTS (SELECT 1 FROM db_connection_queries q WHERE q.connection_id = c.id)`,
 	}
 	for _, statement := range statements {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {

@@ -46,6 +46,20 @@ docker compose up -d --build app
 - Connections, saved commands, and run history are isolated by workspace. The selected workspace is remembered in this browser.
 - Existing connections and history are assigned to **Default workspace** automatically during the database migration.
 
+## URL Checker
+
+- Open **URL Checker** from the module menu.
+- Enter one HTTP or HTTPS URL per line. Choose **Load** to restore the saved list; **Simpan URL** is under the three-dot menu.
+- Choose **Jalankan pemeriksaan** to check up to 100 URLs concurrently (10 at a time). Each request has a 10-second timeout.
+- The latest run time appears beside the module title. URL history is paginated in groups of 15 and can be deleted by age or entirely.
+
+## DBeaver Connection
+
+- Add Oracle, PostgreSQL, or MySQL connections with their host, port, database or service name, username, and password.
+- Passwords use the same encrypted credential store as SSH passwords. Edit a connection and leave its password blank to keep the saved password.
+- Each saved connection has one or more named SQL editors. Add, rename, save, run, or delete individual queries without changing other queries on that connection.
+- Queries have a 30-second timeout; displayed results are capped at 200 rows, 50 columns, and 1 MiB. The application container must be able to reach each target database.
+
 ## Connections and SSH commands
 
 To add a server, enter its IPv4 address, SSH username, password, port, and command, then choose **Tambah server**. **Test Connection** checks SSH access using the current host, username, password, and port without creating a saved connection.

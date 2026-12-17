@@ -28,13 +28,25 @@ import (
 var webFiles embed.FS
 
 const maxConnections = 100
+const maxJSONBodyBytes = 256 * 1024
 
 type Server struct {
 	db               *storage.Store
 	passwordCipher   *credentialCipher
 	credentialsMu    sync.RWMutex
 	sessionPasswords map[string]string
+	dbPasswords      map[string]string
 	handler          http.Handler
+}
+
+type connectionResponse struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	Host       string `json:"host"`
+	Username   string `json:"username"`
+	Port       int    `json:"port"`
+	Command    string `json:"command"`
+	HasPassword bool   `json:"hasPassword"`
 }
 
 func New(db *storage.Store) (*Server, error) {
@@ -48,7 +60,10 @@ func New(db *storage.Store) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	server := &Server{db: db, passwordCipher: cipher, sessionPasswords: make(map[string]string)}
+	server := &Server{
+		db: db, passwordCipher: cipher,
+		sessionPasswords: make(map[string]string), dbPasswords: make(map[string]string),
+	}
 	encryptedPasswords, err := db.ListConnectionPasswords(context.Background())
 	if err != nil {
 		return nil, err
@@ -59,6 +74,17 @@ func New(db *storage.Store) (*Server, error) {
 			return nil, fmt.Errorf("load saved password for connection %s: %w", id, err)
 		}
 		server.sessionPasswords[id] = password
+	}
+	databasePasswords, err := db.ListDBConnectionPasswords(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	for id, encrypted := range databasePasswords {
+		password, err := cipher.decrypt(encrypted)
+		if err != nil {
+			return nil, fmt.Errorf("load saved database password for connection %s: %w", id, err)
+		}
+		server.dbPasswords[id] = password
 	}
 
 	mux := http.NewServeMux()
@@ -75,6 +101,9 @@ func New(db *storage.Store) (*Server, error) {
 	mux.HandleFunc("/api/test-connection", server.handleTestConnection)
 	mux.HandleFunc("/api/run", server.handleRun)
 	mux.HandleFunc("/api/history", server.handleHistory)
+	mux.HandleFunc("/api/url-checker/", server.handleURLChecker)
+	mux.HandleFunc("/api/db-connections", server.handleDBConnections)
+	mux.HandleFunc("/api/db-connections/", server.handleDBConnection)
 	server.handler = localOnly(mux)
 	return server, nil
 }
@@ -164,12 +193,12 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.credentialsMu.RLock()
-		items := make([]map[string]interface{}, 0, len(connections))
+		items := make([]connectionResponse, 0, len(connections))
 		for _, connection := range connections {
-			items = append(items, map[string]interface{}{
-				"id": connection.ID, "label": connection.Label, "host": connection.Host,
-				"username": connection.Username, "port": connection.Port,
-				"command": connection.Command, "hasPassword": s.sessionPasswords[connection.ID] != "",
+			items = append(items, connectionResponse{
+				ID: connection.ID, Label: connection.Label, Host: connection.Host,
+				Username: connection.Username, Port: connection.Port, Command: connection.Command,
+				HasPassword: s.sessionPasswords[connection.ID] != "",
 			})
 		}
 		s.credentialsMu.RUnlock()
@@ -241,10 +270,10 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 		s.credentialsMu.Lock()
 		s.sessionPasswords[connection.ID] = request.Password
 		s.credentialsMu.Unlock()
-		writeJSON(w, http.StatusCreated, map[string]interface{}{
-			"id": connection.ID, "label": connection.Label, "host": connection.Host,
-			"username": connection.Username, "port": connection.Port,
-			"command": connection.Command, "hasPassword": true,
+		writeJSON(w, http.StatusCreated, connectionResponse{
+			ID: connection.ID, Label: connection.Label, Host: connection.Host,
+			Username: connection.Username, Port: connection.Port, Command: connection.Command,
+			HasPassword: true,
 		})
 	default:
 		methodNotAllowed(w)
@@ -621,7 +650,7 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, destination interface{}) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(destination); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON request")

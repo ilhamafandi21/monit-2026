@@ -24,6 +24,27 @@ const workspaceList = document.querySelector("#workspace-list");
 const createWorkspaceButton = document.querySelector("#create-workspace");
 const runAllButton = document.querySelector("#run-all-button");
 const cancelCreateButton = document.querySelector("#cancel-create");
+const moduleTabs = [...document.querySelectorAll(".module-tab")];
+const sshModule = document.querySelector("#ssh-module");
+const urlCheckerModule = document.querySelector("#url-checker-module");
+const dbConsoleModule = document.querySelector("#db-console-module");
+const urlList = document.querySelector("#url-list");
+const loadURLsButton = document.querySelector("#load-urls");
+const saveURLsButton = document.querySelector("#save-urls");
+const runURLCheckButton = document.querySelector("#run-url-check");
+const urlCheckedAt = document.querySelector("#url-checked-at");
+const urlHistoryList = document.querySelector("#url-history-list");
+const urlRunResults = document.querySelector("#url-run-results");
+const urlHistoryEmpty = document.querySelector("#url-history-empty");
+const urlHistoryPagination = document.querySelector("#url-history-pagination");
+const urlHistoryPreviousButton = document.querySelector("#url-history-previous");
+const urlHistoryNextButton = document.querySelector("#url-history-next");
+const urlHistoryPageLabel = document.querySelector("#url-history-page-label");
+const refreshURLHistoryButton = document.querySelector("#refresh-url-history");
+const urlHistoryDeletePeriod = document.querySelector("#url-history-delete-period");
+const deleteURLHistoryButton = document.querySelector("#delete-url-history");
+const copyURLErrorsButton = document.querySelector("#copy-url-errors");
+const copyAllURLsButton = document.querySelector("#copy-all-urls");
 
 let connections = [];
 let toastTimer;
@@ -800,3 +821,216 @@ function renderHistory(entries) {
 }
 
 loadWorkspaces().then(() => Promise.all([loadConnections(), loadHistory()])).catch((error) => notify(error.message));
+
+let urlRunController = null;
+let latestURLResults = [];
+let urlHistoryPage = 1;
+let urlHistoryTotal = 0;
+const urlHistoryPageSize = 15;
+
+moduleTabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const activeModule = tab.dataset.module;
+    [sshModule, urlCheckerModule, dbConsoleModule].forEach((section) => {
+      section.hidden = section.id !== activeModule;
+    });
+    moduleTabs.forEach((item) => {
+      const active = item === tab;
+      item.classList.toggle("active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+    if (activeModule === "url-checker-module") loadURLChecker();
+    if (activeModule === "db-console-module") loadDBConnections();
+  });
+});
+
+function enteredURLs() {
+  return urlList.value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+}
+
+async function loadURLChecker() {
+  try {
+    const saved = await request("/api/url-checker/urls");
+    urlList.value = (saved.urls || []).join("\n");
+    await loadURLHistory(1);
+  } catch (error) {
+    notify(error.message);
+  }
+}
+
+async function loadURLHistory(page = urlHistoryPage) {
+  try {
+    const data = await request(`/api/url-checker/history?page=${page}`);
+    urlHistoryPage = data.page || 1;
+    urlHistoryTotal = data.total || 0;
+    renderURLHistory(data.history || []);
+    const pageCount = Math.max(1, Math.ceil(urlHistoryTotal / urlHistoryPageSize));
+    urlHistoryPagination.hidden = urlHistoryTotal <= urlHistoryPageSize;
+    urlHistoryPageLabel.textContent = `Halaman ${urlHistoryPage} dari ${pageCount} - ${urlHistoryTotal} riwayat`;
+    urlHistoryPreviousButton.disabled = urlHistoryPage <= 1;
+    urlHistoryNextButton.disabled = urlHistoryPage >= pageCount;
+    if (urlHistoryPage === 1 && data.history?.[0]) {
+      urlCheckedAt.textContent = `Pemeriksaan terakhir: ${new Date(data.history[0].checkedAt).toLocaleString("id-ID")}`;
+    }
+  } catch (error) {
+    notify(error.message);
+  }
+}
+
+function renderURLHistory(entries) {
+  urlHistoryEmpty.hidden = entries.length !== 0;
+  renderURLRows(urlHistoryList, entries);
+}
+
+function renderURLRows(container, entries) {
+  container.replaceChildren();
+  const orderedEntries = [...entries].sort((left, right) => Number(left.success) - Number(right.success));
+  for (const entry of orderedEntries) {
+    const card = document.createElement("article");
+    card.className = `result-card${entry.success ? " success" : " failure"}`;
+    addText(card, "span", "result-indicator", "");
+    const name = document.createElement("div");
+    name.className = "result-name";
+    const link = document.createElement("a");
+    link.className = "url-link";
+    link.href = entry.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = entry.url;
+    name.append(link);
+    const status = entry.statusCode ? `HTTP ${entry.statusCode}` : "Gagal terhubung";
+    addText(name, "span", `url-status ${entry.success ? "success" : "failure"}`, entry.error || status);
+    card.append(name);
+    const checkedAt = new Date(entry.checkedAt).toLocaleString("id-ID");
+    addText(card, "span", "result-time", `${checkedAt} · ${entry.durationMs} ms`);
+    container.append(card);
+  }
+}
+
+loadURLsButton.addEventListener("click", async () => {
+  loadURLsButton.disabled = true;
+  try {
+    const data = await request("/api/url-checker/urls");
+    urlList.value = (data.urls || []).join("\n");
+    notify(`${data.urls.length} URL dimuat.`);
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    loadURLsButton.disabled = false;
+  }
+});
+
+saveURLsButton.addEventListener("click", async () => {
+  saveURLsButton.disabled = true;
+  try {
+    const data = await request("/api/url-checker/urls", {
+      method: "PUT",
+      body: JSON.stringify({ urls: enteredURLs() }),
+    });
+    urlList.value = (data.urls || []).join("\n");
+    document.querySelector(".url-more-menu").open = false;
+    notify(`${data.urls.length} URL disimpan.`);
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    saveURLsButton.disabled = false;
+  }
+});
+
+runURLCheckButton.addEventListener("click", async () => {
+  if (urlRunController) {
+    urlRunController.abort();
+    return;
+  }
+  const urls = enteredURLs();
+  if (urls.length === 0) {
+    notify("Masukkan minimal satu URL.");
+    return;
+  }
+  const controller = new AbortController();
+  urlRunController = controller;
+  runURLCheckButton.textContent = "Running · Batalkan";
+  runURLCheckButton.disabled = false;
+  saveURLsButton.disabled = true;
+  urlCheckedAt.textContent = "Pemeriksaan sedang berjalan...";
+  latestURLResults = [];
+  urlRunResults.replaceChildren();
+  updateURLCopyButtons();
+  try {
+    const data = await request("/api/url-checker/run", {
+      method: "POST",
+      body: JSON.stringify({ urls }),
+      signal: controller.signal,
+    });
+    urlCheckedAt.textContent = `Diperiksa: ${new Date(data.runAt).toLocaleString("id-ID")}`;
+    latestURLResults = data.results || [];
+    renderURLRows(urlRunResults, latestURLResults);
+    updateURLCopyButtons();
+    const failed = latestURLResults.filter((result) => !result.success).length;
+    notify(`Pemeriksaan selesai: ${latestURLResults.length - failed} berhasil, ${failed} gagal.`);
+    await loadURLHistory(1);
+  } catch (error) {
+    if (error.name === "AbortError") {
+      urlCheckedAt.textContent = "Pemeriksaan dibatalkan";
+      notify("Pemeriksaan URL dibatalkan.");
+    } else {
+      urlCheckedAt.textContent = "Pemeriksaan gagal";
+      notify(error.message);
+    }
+  } finally {
+    urlRunController = null;
+    runURLCheckButton.textContent = "Jalankan pemeriksaan";
+    saveURLsButton.disabled = false;
+  }
+});
+
+refreshURLHistoryButton.addEventListener("click", () => loadURLHistory(urlHistoryPage));
+urlHistoryPreviousButton.addEventListener("click", () => loadURLHistory(Math.max(1, urlHistoryPage - 1)));
+urlHistoryNextButton.addEventListener("click", () => loadURLHistory(urlHistoryPage + 1));
+
+deleteURLHistoryButton.addEventListener("click", async () => {
+  const period = urlHistoryDeletePeriod.value;
+  const label = urlHistoryDeletePeriod.selectedOptions[0].textContent;
+  if (!window.confirm(`Hapus riwayat URL Checker ${label.toLowerCase()}? Tindakan ini tidak dapat dibatalkan.`)) return;
+  deleteURLHistoryButton.disabled = true;
+  try {
+    const result = await request(`/api/url-checker/history?period=${encodeURIComponent(period)}`, { method: "DELETE" });
+    await loadURLHistory(1);
+    notify(`${result.deleted} baris riwayat URL dihapus.`);
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    deleteURLHistoryButton.disabled = false;
+  }
+});
+
+function updateURLCopyButtons() {
+  copyAllURLsButton.disabled = latestURLResults.length === 0;
+  copyURLErrorsButton.disabled = !latestURLResults.some((result) => !result.success);
+}
+
+async function copyURLText(value, successMessage) {
+  try {
+    await navigator.clipboard.writeText(value);
+    notify(successMessage);
+  } catch {
+    notify("Tidak dapat menyalin ke clipboard.");
+  }
+}
+
+copyAllURLsButton.addEventListener("click", () => {
+  const urls = latestURLResults.map((result) => result.url).join("\n");
+  if (urls) copyURLText(urls, "Semua URL berhasil disalin.");
+});
+
+copyURLErrorsButton.addEventListener("click", () => {
+  const failed = latestURLResults.filter((result) => !result.success);
+  const lines = failed.map((result) => {
+    const summary = (result.error || (result.statusCode ? `HTTP ${result.statusCode}` : "Pemeriksaan gagal"))
+      .replace(/\s+/g, " ")
+      .trim();
+    const shortError = summary.length > 180 ? `${summary.slice(0, 177)}...` : summary;
+    return `${result.url} — ${shortError}`;
+  });
+  if (lines.length) copyURLText(lines.join("\n"), `${lines.length} URL gagal beserta error disalin.`);
+});
