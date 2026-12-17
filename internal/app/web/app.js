@@ -8,6 +8,7 @@ const toggleCreateButton = document.querySelector("#toggle-create");
 const resultsSection = document.querySelector("#results-section");
 const resultsList = document.querySelector("#results-list");
 const resultsSummary = document.querySelector("#results-summary");
+const runCheckedAt = document.querySelector("#run-checked-at");
 const historyList = document.querySelector("#history-list");
 const historyEmpty = document.querySelector("#history-empty");
 const historyPagination = document.querySelector("#history-pagination");
@@ -34,6 +35,10 @@ let runAllController = null;
 let historyPage = 1;
 let historyTotal = 0;
 const historyPageSize = 15;
+let latestResults = [];
+let latestRunAt = null;
+let latestRunWorkspaceId = null;
+let latestRunGeneration = 0;
 
 async function request(path, options = {}) {
   const { workspaceId = activeWorkspaceId, ...fetchOptions } = options;
@@ -419,11 +424,13 @@ runButton.addEventListener("click", async () => {
     return;
   }
 
+  latestRunGeneration += 1;
   runButton.disabled = true;
   runButton.innerHTML = '<span class="run-symbol">◌</span> Running';
   resultsSection.hidden = false;
   resultsList.replaceChildren();
   resultsSummary.textContent = `${ids.length} server diproses`;
+  runCheckedAt.textContent = "Pemeriksaan sedang berjalan...";
 
   const workspaceId = activeWorkspaceId;
   const controller = new AbortController();
@@ -440,7 +447,7 @@ runButton.addEventListener("click", async () => {
       body: JSON.stringify({ ids }),
     });
     if (workspaceId === activeWorkspaceId) {
-      renderResults(data.results || []);
+      renderResults(data.results || [], data.runAt);
       await loadHistory(1);
     }
   } catch (error) {
@@ -608,9 +615,11 @@ async function runWorkspace(workspaceId, ids, renderActive) {
   runControllers.set(workspaceId, controller);
   renderWorkspaceMenu();
   if (renderActive) {
+    latestRunGeneration += 1;
     resultsSection.hidden = false;
     resultsList.replaceChildren();
     resultsSummary.textContent = `${ids.length} server diproses`;
+    runCheckedAt.textContent = "Pemeriksaan sedang berjalan...";
   }
   try {
     const data = await request("/api/run", {
@@ -619,7 +628,7 @@ async function runWorkspace(workspaceId, ids, renderActive) {
       method: "POST",
       body: JSON.stringify({ ids }),
     });
-    if (renderActive && workspaceId === activeWorkspaceId) renderResults(data.results || []);
+    if (renderActive && workspaceId === activeWorkspaceId) renderResults(data.results || [], data.runAt);
     if (workspaceId === activeWorkspaceId) await loadHistory(1);
   } catch (error) {
     if (error.name === "AbortError") {
@@ -674,8 +683,13 @@ createWorkspaceButton.addEventListener("click", async () => {
   }
 });
 
-function renderResults(results) {
+function renderResults(results, runAt) {
   resultsList.replaceChildren();
+  latestResults = results;
+  latestRunAt = runAt || new Date().toISOString();
+  latestRunWorkspaceId = activeWorkspaceId;
+  latestRunGeneration += 1;
+  runCheckedAt.textContent = `Pemeriksaan: ${formatDateTime(latestRunAt)}`;
   const succeeded = results.filter((result) => result.success).length;
   resultsSummary.textContent = `${succeeded}/${results.length} berhasil`;
 
@@ -689,13 +703,24 @@ function renderResults(results) {
     const header = document.createElement("div");
     header.className = "output-header";
     addText(header, "strong", "", title);
+    const actions = document.createElement("div");
+    actions.className = "output-actions";
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "copy-output";
     copy.textContent = "▣";
     copy.title = "Salin output";
     copy.setAttribute("aria-label", "Salin output");
-    header.append(copy);
+    actions.append(copy);
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.className = "copy-output refresh-result";
+    refresh.textContent = String.fromCharCode(0x21bb);
+    refresh.title = "Jalankan ulang pemeriksaan untuk server ini";
+    refresh.setAttribute("aria-label", refresh.title);
+    refresh.addEventListener("click", () => rerunResult(result, refresh));
+    actions.append(refresh);
+    header.append(actions);
     card.append(header);
 
     const content = result.output || result.error || "Tidak ada output.";
@@ -703,6 +728,7 @@ function renderResults(results) {
     if (result.truncated) {
       addText(card, "div", "result-error", "Output dipotong karena melebihi batas ukuran.");
     }
+    addText(card, "span", "result-checked-at", `Diperiksa: ${formatDateTime(result.checkedAt || latestRunAt)}`);
     addText(card, "span", "result-time", `${result.check} · ${result.durationMs} ms`);
     copy.addEventListener("click", async () => {
       try {
@@ -713,6 +739,37 @@ function renderResults(results) {
       }
     });
     resultsList.append(card);
+  }
+}
+
+function formatDateTime(value) {
+  return new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "medium" });
+}
+
+async function rerunResult(result, button) {
+  const workspaceId = activeWorkspaceId;
+  const generation = latestRunGeneration;
+  button.disabled = true;
+  button.textContent = "...";
+  try {
+    const data = await request("/api/run", {
+      workspaceId,
+      method: "POST",
+      body: JSON.stringify({ ids: [result.id] }),
+    });
+    if (workspaceId !== activeWorkspaceId || workspaceId !== latestRunWorkspaceId || generation !== latestRunGeneration) return;
+    const updated = data.results?.[0];
+    if (!updated) return;
+    latestResults = latestResults.map((item) => item.id === updated.id ? updated : item);
+    renderResults(latestResults, data.runAt);
+    await loadHistory(1);
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    if (button.isConnected) {
+      button.disabled = false;
+      button.textContent = String.fromCharCode(0x21bb);
+    }
   }
 }
 

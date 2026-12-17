@@ -39,6 +39,7 @@ type Result struct {
 	ID         string `json:"id"`
 	Label      string `json:"label"`
 	Check      string `json:"check"`
+	CheckedAt  time.Time `json:"checkedAt"`
 	Output     string `json:"output"`
 	Error      string `json:"error,omitempty"`
 	Success    bool   `json:"success"`
@@ -106,9 +107,10 @@ func Run(
 	password string,
 ) Result {
 	result := Result{
-		ID:    connection.ID,
+		ID: connection.ID,
 		Label: connection.Label,
 		Check: check,
+		CheckedAt: time.Now().UTC(),
 	}
 
 	// Validasi command bebas.
@@ -150,6 +152,7 @@ func Run(
 	stderr := &limitedBuffer{}
 
 	started := time.Now()
+	result.CheckedAt = started.UTC()
 
 	cmdArgs := append([]string{"-e", "ssh"}, args...)
 

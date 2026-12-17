@@ -42,6 +42,7 @@ docker compose up -d --build app
 - Use the **X** button on a workspace to delete it. Confirming deletes that workspace's connections and check history permanently. **Default workspace** cannot be deleted.
 - **Run All** runs every workspace. It changes to **Cancel All** while the operation is active.
 - The **Run** button in the connection panel runs only the selected connections in the open workspace. It also changes to **Cancel** while running.
+- Run output shows the run date and time beside its heading and each server result. Use the refresh icon on an output card to run that server again and add a new history entry.
 - Connections, saved commands, and run history are isolated by workspace. The selected workspace is remembered in this browser.
 - Existing connections and history are assigned to **Default workspace** automatically during the database migration.
 

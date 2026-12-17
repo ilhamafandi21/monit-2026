@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"sshmonitor/internal/sshcheck"
 	"sshmonitor/internal/storage"
@@ -515,6 +516,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		selected = append(selected, connection)
 	}
 
+	runAt := time.Now().UTC()
 	results := make([]sshcheck.Result, len(selected))
 	var workers sync.WaitGroup
 	limit := make(chan struct{}, 5)
@@ -527,7 +529,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 				defer func() { <-limit }()
 			case <-r.Context().Done():
 				results[index] = sshcheck.Result{
-					ID: connection.ID, Label: connection.Label, Check: connection.Command,
+					ID: connection.ID, Label: connection.Label, Check: connection.Command, CheckedAt: time.Now().UTC(),
 					Error: "request cancelled",
 				}
 				return
@@ -535,7 +537,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 			password := passwords[connection.ID]
 			if password == "" {
 				results[index] = sshcheck.Result{
-					ID: connection.ID, Label: connection.Label, Check: connection.Command,
+					ID: connection.ID, Label: connection.Label, Check: connection.Command, CheckedAt: time.Now().UTC(),
 					Error: "SSH password must be entered for this session",
 				}
 				return
@@ -564,7 +566,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "SSH checks ran, but their results could not be saved to PostgreSQL")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"runId": runID, "results": results})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"runId": runID, "runAt": runAt, "results": results})
 }
 
 func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
