@@ -16,10 +16,13 @@ const historyNextButton = document.querySelector("#history-next");
 const historyPageLabel = document.querySelector("#history-page-label");
 const toggleAllButton = document.querySelector("#toggle-all");
 const refreshHistoryButton = document.querySelector("#refresh-history");
+const historyDeletePeriod = document.querySelector("#history-delete-period");
+const deleteHistoryButton = document.querySelector("#delete-history");
 const toast = document.querySelector("#toast");
 const workspaceList = document.querySelector("#workspace-list");
 const createWorkspaceButton = document.querySelector("#create-workspace");
 const runAllButton = document.querySelector("#run-all-button");
+const cancelCreateButton = document.querySelector("#cancel-create");
 
 let connections = [];
 let toastTimer;
@@ -100,7 +103,7 @@ function addPasswordToggle(input) {
   return wrapper;
 }
 
-addPasswordToggle(form.elements.namedItem("password"));
+const createPasswordToggle = addPasswordToggle(form.elements.namedItem("password")).querySelector("button");
 
 function renderConnections() {
   connectionList.replaceChildren();
@@ -220,11 +223,31 @@ function renderConnections() {
     command.value = connection.command;
     commandLabel.append(command);
     editForm.append(commandLabel);
+    const editActions = document.createElement("div");
+    editActions.className = "profile-edit-actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "button button-muted";
+    cancel.textContent = "Batal";
+    cancel.addEventListener("click", () => {
+      editForm.elements.namedItem("host").value = connection.host;
+      editForm.elements.namedItem("username").value = connection.username;
+      password.value = connection.storedPassword || "";
+      editForm.elements.namedItem("port").value = String(connection.port);
+      editForm.elements.namedItem("command").value = connection.command;
+      password.type = "password";
+      passwordToggle.setAttribute("aria-label", "Tampilkan password");
+      passwordToggle.title = "Tampilkan password";
+      editor.hidden = true;
+      edit.setAttribute("aria-expanded", "false");
+    });
+    editActions.append(cancel);
     const save = document.createElement("button");
     save.type = "submit";
     save.className = "button button-muted";
     save.textContent = "Simpan perubahan";
-    editForm.append(save);
+    editActions.append(save);
+    editForm.append(editActions);
     editForm.addEventListener("submit", (event) => {
       event.preventDefault();
       updateConnection(connection, new FormData(editForm));
@@ -438,6 +461,33 @@ runButton.addEventListener("click", async () => {
 refreshHistoryButton.addEventListener("click", () => loadHistory());
 historyPreviousButton.addEventListener("click", () => loadHistory(Math.max(1, historyPage - 1)));
 historyNextButton.addEventListener("click", () => loadHistory(historyPage + 1));
+
+cancelCreateButton.addEventListener("click", () => {
+  form.reset();
+  form.elements.port.value = "22";
+  form.elements.namedItem("password").type = "password";
+  createPasswordToggle.setAttribute("aria-label", "Tampilkan password");
+  createPasswordToggle.title = "Tampilkan password";
+  form.hidden = true;
+});
+
+deleteHistoryButton.addEventListener("click", async () => {
+  const period = historyDeletePeriod.value;
+  const periodLabel = historyDeletePeriod.selectedOptions[0].textContent;
+  const workspace = workspaces.find((item) => item.id === activeWorkspaceId);
+  const workspaceTitle = workspace?.title || "workspace ini";
+  if (!window.confirm(`Hapus riwayat ${periodLabel.toLowerCase()} dari ${workspaceTitle}? Tindakan ini tidak dapat dibatalkan.`)) return;
+  deleteHistoryButton.disabled = true;
+  try {
+    const result = await request(`/api/history?period=${encodeURIComponent(period)}`, { method: "DELETE" });
+    await loadHistory(1);
+    notify(`${result.deleted} baris riwayat dihapus.`);
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    deleteHistoryButton.disabled = false;
+  }
+});
 
 async function loadWorkspaces() {
   const data = await request("/api/workspaces");

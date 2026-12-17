@@ -290,6 +290,29 @@ func (s *Store) ListHistory(ctx context.Context, workspaceID string, limit, offs
 	return entries, nil
 }
 
+func (s *Store) DeleteHistory(ctx context.Context, workspaceID, period string) (int64, error) {
+	query := ""
+	switch period {
+	case "hour":
+		query = `DELETE FROM check_history WHERE workspace_id = $1 AND created_at >= NOW() - INTERVAL '1 hour'`
+	case "today":
+		query = `DELETE FROM check_history WHERE workspace_id = $1 AND created_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')`
+	case "3days":
+		query = `DELETE FROM check_history WHERE workspace_id = $1 AND created_at >= NOW() - INTERVAL '3 days'`
+	case "7days":
+		query = `DELETE FROM check_history WHERE workspace_id = $1 AND created_at >= NOW() - INTERVAL '7 days'`
+	case "all":
+		query = `DELETE FROM check_history WHERE workspace_id = $1`
+	default:
+		return 0, fmt.Errorf("invalid history deletion period")
+	}
+	result, err := s.db.ExecContext(ctx, query, workspaceID)
+	if err != nil { return 0, fmt.Errorf("delete check history: %w", err) }
+	deleted, err := result.RowsAffected()
+	if err != nil { return 0, fmt.Errorf("read deleted history count: %w", err) }
+	return deleted, nil
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

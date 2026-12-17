@@ -57,6 +57,7 @@
         <div class="form-footer">
           <p>Password dienkripsi dan disimpan bersama profil koneksi.</p>
           <div class="form-actions">
+            <button id="cancel-create" class="button button-muted" type="button">Batal</button>
             <button id="test-connection" class="button button-muted" type="button">Test Connection</button>
             <button class="button button-muted" type="submit"><span>+</span> Tambah server</button>
           </div>
@@ -76,6 +77,17 @@
       <div class="section-heading results-heading">
         <div><p class="eyebrow">POSTGRESQL</p><h2>Riwayat pemeriksaan</h2></div>
         <button id="refresh-history" class="text-button" type="button">Muat ulang</button>
+      </div>
+      <div class="history-actions">
+        <label for="history-delete-period">Hapus riwayat</label>
+        <select id="history-delete-period">
+          <option value="hour">1 jam terakhir</option>
+          <option value="today">Hari ini</option>
+          <option value="3days">3 hari terakhir</option>
+          <option value="7days">7 hari terakhir</option>
+          <option value="all">Semua riwayat</option>
+        </select>
+        <button id="delete-history" class="button button-muted" type="button">Hapus</button>
       </div>
       <div id="history-list" class="results-list"></div>
       <div id="history-empty" class="history-empty" hidden>Belum ada riwayat pemeriksaan tersimpan.</div>

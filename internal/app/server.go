@@ -569,6 +569,21 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	if r.Method == http.MethodDelete {
+		period := r.URL.Query().Get("period")
+		deleted, err := s.db.DeleteHistory(r.Context(), workspaceID, period)
+		if err != nil {
+			if period != "hour" && period != "today" && period != "3days" && period != "7days" && period != "all" {
+				writeError(w, http.StatusBadRequest, "period must be hour, today, 3days, 7days, or all")
+				return
+			}
+			log.Printf("delete check history: %v", err)
+			writeError(w, http.StatusInternalServerError, "could not delete check history from PostgreSQL")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]int64{"deleted": deleted})
+		return
+	}
 	if r.Method != http.MethodGet {
 		methodNotAllowed(w)
 		return
