@@ -31,6 +31,7 @@ func (s *Server) handleURLChecker(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleURLHistory(w http.ResponseWriter, r *http.Request) {
+	userID := requestUserID(r)
 	if r.Method == http.MethodDelete {
 		period := r.URL.Query().Get("period")
 		switch period {
@@ -39,7 +40,7 @@ func (s *Server) handleURLHistory(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid URL history deletion period")
 			return
 		}
-		deleted, err := s.db.DeleteURLHistory(r.Context(), period)
+		deleted, err := s.db.DeleteURLHistory(r.Context(), userID, period)
 		if err != nil {
 			log.Printf("delete URL check history: %v", err)
 			writeError(w, http.StatusInternalServerError, "could not delete URL check history")
@@ -62,7 +63,7 @@ func (s *Server) handleURLHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		page = parsed
 	}
-	total, err := s.db.CountURLHistory(r.Context())
+	total, err := s.db.CountURLHistory(r.Context(), userID)
 	if err != nil {
 		log.Printf("count URL check history: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not count URL check history")
@@ -75,7 +76,7 @@ func (s *Server) handleURLHistory(w http.ResponseWriter, r *http.Request) {
 	if page > lastPage {
 		page = lastPage
 	}
-	entries, err := s.db.ListURLHistory(r.Context(), urlHistoryPageSize, (page-1)*urlHistoryPageSize)
+	entries, err := s.db.ListURLHistory(r.Context(), userID, urlHistoryPageSize, (page-1)*urlHistoryPageSize)
 	if err != nil {
 		log.Printf("list URL check history: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not load URL check history")
@@ -87,9 +88,10 @@ func (s *Server) handleURLHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSavedURLs(w http.ResponseWriter, r *http.Request) {
+	userID := requestUserID(r)
 	switch r.Method {
 	case http.MethodGet:
-		urls, err := s.db.ListURLs(r.Context())
+		urls, err := s.db.ListURLs(r.Context(), userID)
 		if err != nil {
 			log.Printf("list saved URLs: %v", err)
 			writeError(w, http.StatusInternalServerError, "could not load saved URLs")
@@ -108,7 +110,7 @@ func (s *Server) handleSavedURLs(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if err := s.db.ReplaceURLs(r.Context(), urls); err != nil {
+		if err := s.db.ReplaceURLs(r.Context(), userID, urls); err != nil {
 			log.Printf("save URL list: %v", err)
 			writeError(w, http.StatusInternalServerError, "could not save URL list")
 			return
@@ -169,7 +171,7 @@ func (s *Server) handleURLCheckRun(w http.ResponseWriter, r *http.Request) {
 			DurationMS: result.DurationMS, Error: result.Error, CheckedAt: result.CheckedAt,
 		}
 	}
-	if err := s.db.SaveURLHistory(r.Context(), history); err != nil {
+	if err := s.db.SaveURLHistory(r.Context(), requestUserID(r), history); err != nil {
 		log.Printf("save URL check history: %v", err)
 		writeError(w, http.StatusInternalServerError, "checks finished but history could not be saved")
 		return
@@ -204,3 +206,4 @@ func normalizeURLs(values []string) ([]string, error) {
 	}
 	return urls, nil
 }
+
