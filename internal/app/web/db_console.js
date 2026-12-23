@@ -194,12 +194,13 @@ async function runCheckedDBQueries() {
       const panel = card?.querySelector(`.sql-query-panel[data-query-id="${CSS.escape(String(query.id))}"]`);
       const tab = card?.querySelector(`.sql-query-tab-item[data-query-id="${CSS.escape(String(query.id))}"] .sql-query-tab`);
       const name = panel?.querySelector(".sql-query-name");
+      const description = panel?.querySelector(".sql-query-description");
       const editor = panel?.querySelector(".sql-editor");
       const run = card?.querySelector(`.sql-query-tab-item[data-query-id="${CSS.escape(String(query.id))}"] .sql-query-tab-run`);
       const output = panel?.querySelector(".sql-run-output");
-      if (!panel || !name || !editor || !run || !output) continue;
+      if (!panel || !name || !description || !editor || !run || !output) continue;
       showDBQueryPanel(connection, query);
-      await runDBQuery(connection, query, name, editor, run, output);
+      await runDBQuery(connection, query, name, description, editor, run, output);
       if (!output.querySelector(".failure")) succeeded += 1;
     }
     notify(`Selesai: ${succeeded}/${selected.length} query berhasil dijalankan.`);
@@ -232,7 +233,7 @@ async function runDBConnection(connection, button, output) {
       try {
         const result = await request(`/api/db-connections/${encodeURIComponent(connection.id)}/queries/${query.id}/run`, {
           method: "POST",
-          body: JSON.stringify({ name: query.name, query: query.query || "" }),
+          body: JSON.stringify({ name: query.name, description: query.description || "", query: query.query || "" }),
         });
         if (!result.success) throw new Error(result.error || "Query gagal.");
         const summary = result.result?.columns?.length
@@ -240,12 +241,15 @@ async function runDBConnection(connection, button, output) {
           : `${result.result?.rowsAffected ?? 0} baris terdampak | ${result.durationMs} ms`;
         line.textContent = `${query.name}: ${summary}`;
         line.classList.add("success");
-        if (queryOutput) renderDBResult(queryOutput, result.result, result.durationMs);
+        if (queryOutput) renderDBResult(queryOutput, result.result, result.durationMs, query);
       } catch (error) {
         succeeded = false;
         line.textContent = `${query.name}: ${error.message}`;
         line.classList.add("failure");
-        if (queryOutput) addText(queryOutput, "div", "sql-run-message failure", error.message);
+        if (queryOutput) {
+          renderDBOutputHeader(queryOutput, query);
+          addText(queryOutput, "div", "sql-run-message failure", error.message);
+        }
       }
     }
   } finally {
@@ -310,6 +314,19 @@ function renderDBQuery(connection, query, active = false) {
   nameLabel.hidden = true;
   panel.append(nameLabel);
 
+  const descriptionLabel = document.createElement("label");
+  descriptionLabel.className = "sql-query-description-label";
+  descriptionLabel.textContent = "Deskripsi query";
+  const description = document.createElement("textarea");
+  description.className = "sql-query-description";
+  description.rows = 3;
+  description.maxLength = 2000;
+  description.value = query.description || "";
+  description.setAttribute("aria-label", `Deskripsi query ${query.name} untuk ${connection.name}`);
+  descriptionLabel.append(description);
+  descriptionLabel.hidden = true;
+  panel.append(descriptionLabel);
+
   const editorLabel = document.createElement("label");
   editorLabel.className = "sql-editor-label";
   editorLabel.textContent = "SQL Editor";
@@ -327,7 +344,7 @@ function renderDBQuery(connection, query, active = false) {
   actions.className = "sql-editor-actions";
   const save = createDBButton("Simpan query", "button button-muted");
   save.hidden = true;
-  save.addEventListener("click", () => saveDBQuery(connection, query, name, editor, save));
+  save.addEventListener("click", () => saveDBQuery(connection, query, name, description, editor, save));
   actions.append(save);
   const run = createDBButton("Run", "button button-primary");
   run.hidden = true;
@@ -349,9 +366,10 @@ function renderDBQuery(connection, query, active = false) {
     activate(!editing);
     if (editing) {
       name.value = query.name;
+      description.value = query.description || "";
       editor.value = query.query || "";
     }
-    nameLabel.hidden = editorLabel.hidden = editing;
+    nameLabel.hidden = descriptionLabel.hidden = editorLabel.hidden = editing;
     save.hidden = run.hidden = remove.hidden = editing;
     edit.textContent = editing ? "Edit" : "Batal / tutup edit";
   });
@@ -360,9 +378,9 @@ function renderDBQuery(connection, query, active = false) {
   output.hidden = true;
   nameRun.addEventListener("click", () => {
     activate(true);
-    runDBQuery(connection, query, name, editor, nameRun, output);
+    runDBQuery(connection, query, name, description, editor, nameRun, output);
   });
-  run.addEventListener("click", () => runDBQuery(connection, query, name, editor, run, output));
+  run.addEventListener("click", () => runDBQuery(connection, query, name, description, editor, run, output));
   return { tab: tabItem, panel };
 }
 
@@ -397,6 +415,7 @@ async function editDBConnection(connection) {
   const firstQuery = (connection.queries || [])[0];
   values.namedItem("initialQueryId").value = firstQuery ? String(firstQuery.id) : "";
   values.namedItem("initialQueryName").value = firstQuery?.name || "Query 1";
+  values.namedItem("initialQueryDescription").value = firstQuery?.description || "";
   values.namedItem("initialQuery").value = firstQuery?.query || "";
   dbFormTitle.textContent = `Edit koneksi ${connection.name}`;
   dbConnectionForm.hidden = false;
@@ -410,7 +429,7 @@ async function cloneDBConnection(connection) {
     password = (await request(`/api/db-connections/${encodeURIComponent(connection.id)}/credentials`)).password;
   } catch (error) { notify(`Password tidak dapat dimuat untuk clone: ${error.message}`); return; }
   resetDBForm();
-  clonedQueries = (connection.queries || []).slice(1).map((query) => ({ name: query.name, query: query.query || "" }));
+  clonedQueries = (connection.queries || []).slice(1).map((query) => ({ name: query.name, description: query.description || "", query: query.query || "" }));
   const values = dbConnectionForm.elements;
   values.namedItem("id").value = "";
   values.namedItem("name").value = `${connection.name} (copy)`;
@@ -422,6 +441,7 @@ async function cloneDBConnection(connection) {
   values.namedItem("password").value = password;
   const firstQuery = (connection.queries || [])[0];
   values.namedItem("initialQueryName").value = firstQuery?.name || "Query 1";
+  values.namedItem("initialQueryDescription").value = firstQuery?.description || "";
   values.namedItem("initialQuery").value = firstQuery?.query || "";
   dbFormTitle.textContent = `Clone koneksi ${connection.name}`;
   dbConnectionForm.hidden = false;
@@ -433,6 +453,7 @@ function resetDBForm() {
   dbConnectionForm.elements.namedItem("id").value = "";
   dbConnectionForm.elements.namedItem("initialQueryId").value = "";
   dbConnectionForm.elements.namedItem("initialQueryName").value = "Query 1";
+  dbConnectionForm.elements.namedItem("initialQueryDescription").value = "";
   dbConnectionForm.elements.namedItem("initialQuery").value = "";
   clonedQueries = [];
   dbConnectionForm.elements.namedItem("port").value = "5432";
@@ -503,6 +524,7 @@ dbConnectionForm.addEventListener("submit", async (event) => {
     password: values.get("password"),
     initialQueryId: Number(values.get("initialQueryId")) || 0,
     initialQueryName: values.get("initialQueryName").trim(),
+    initialQueryDescription: values.get("initialQueryDescription").trim(),
     initialQuery: values.get("initialQuery"),
   };
   const submit = dbConnectionForm.querySelector('button[type="submit"]');
@@ -515,7 +537,7 @@ dbConnectionForm.addEventListener("submit", async (event) => {
     if (id) dbConnections = dbConnections.map((item) => item.id === id ? {
       ...saved,
       queries: (item.queries || []).map((query, index) => index === 0
-        ? { ...query, name: connection.initialQueryName, query: connection.initialQuery }
+        ? { ...query, name: connection.initialQueryName, description: connection.initialQueryDescription, query: connection.initialQuery }
         : query),
     } : item);
     else {
@@ -579,7 +601,7 @@ async function addDBQuery(connection, button) {
   try {
     const query = await request(`/api/db-connections/${encodeURIComponent(connection.id)}/queries`, {
       method: "POST",
-      body: JSON.stringify({ name: name.trim(), query: "" }),
+      body: JSON.stringify({ name: name.trim(), description: "", query: "" }),
     });
     connection.queries ||= [];
     connection.queries.push(query);
@@ -598,15 +620,16 @@ async function addDBQuery(connection, button) {
   }
 }
 
-async function saveDBQuery(connection, query, nameInput, editor, button) {
+async function saveDBQuery(connection, query, nameInput, descriptionInput, editor, button) {
   button.disabled = true;
   try {
     const saved = await request(`/api/db-connections/${encodeURIComponent(connection.id)}/queries/${query.id}`, {
       method: "PUT",
-      body: JSON.stringify({ name: nameInput.value.trim(), query: editor.value }),
+      body: JSON.stringify({ name: nameInput.value.trim(), description: descriptionInput.value.trim(), query: editor.value }),
     });
     Object.assign(query, saved);
     nameInput.value = query.name;
+    descriptionInput.value = query.description || "";
     document.querySelector(`.sql-query-tab-item[data-query-id="${query.id}"] .sql-query-tab`).textContent = query.name;
     notify("Nama dan isi query disimpan.");
   } catch (error) {
@@ -616,23 +639,26 @@ async function saveDBQuery(connection, query, nameInput, editor, button) {
   }
 }
 
-async function runDBQuery(connection, query, nameInput, editor, button, output) {
+async function runDBQuery(connection, query, nameInput, descriptionInput, editor, button, output) {
   button.disabled = true;
   button.textContent = "Running...";
   output.replaceChildren();
   try {
     const response = await request(`/api/db-connections/${encodeURIComponent(connection.id)}/queries/${query.id}/run`, {
       method: "POST",
-      body: JSON.stringify({ name: nameInput.value.trim(), query: editor.value }),
+      body: JSON.stringify({ name: nameInput.value.trim(), description: descriptionInput.value.trim(), query: editor.value }),
     });
     query.name = nameInput.value.trim();
+    query.description = descriptionInput.value.trim();
     query.query = editor.value;
     if (!response.success) {
+      renderDBOutputHeader(output, query);
       addText(output, "div", "sql-run-message failure", `${response.error} Â· ${response.durationMs} ms`);
       return;
     }
-    renderDBResult(output, response.result, response.durationMs);
+    renderDBResult(output, response.result, response.durationMs, query);
   } catch (error) {
+    renderDBOutputHeader(output, query);
     addText(output, "div", "sql-run-message failure", error.message);
   } finally {
     button.disabled = false;
@@ -654,8 +680,17 @@ async function deleteDBQuery(connection, query) {
   }
 }
 
-function renderDBResult(container, result, durationMS) {
+function renderDBOutputHeader(container, query) {
+  const panel = container.closest(".sql-query-panel");
+  const title = query?.name || panel?.querySelector(".sql-query-name")?.value || "Hasil query";
+  const description = query?.description ?? panel?.querySelector(".sql-query-description")?.value ?? "";
+  addText(container, "h3", "sql-output-title", title);
+  if (description.trim()) addText(container, "p", "sql-output-description", description.trim());
+}
+
+function renderDBResult(container, result, durationMS, query) {
   const rows = Array.isArray(result.rows) ? result.rows : [];
+  renderDBOutputHeader(container, query);
   const hasRows = result.columns?.length > 0;
   const summary = hasRows
     ? `${rows.length} baris ditampilkan Â· ${durationMS} ms`
@@ -733,17 +768,22 @@ function exportDBResultPDF(container) {
   const queryName = panel?.querySelector(".sql-query-name")?.value
     || panel?.querySelector(".sql-query-tab")?.textContent
     || "Hasil query";
+  const queryDescription = panel?.querySelector(".sql-query-description")?.value?.trim() || "";
   const document = printWindow.document;
   document.title = `${queryName} - Hasil query`;
   const style = document.createElement("style");
   style.textContent = "@page { size: landscape; margin: 12mm; } body { font: 11px Arial, sans-serif; color: #17221b; } h1 { font-size: 18px; margin: 0 0 8px; } p { color: #526057; margin: 0 0 12px; } table { width: 100%; border-collapse: collapse; table-layout: auto; } th, td { border: 1px solid #9aa69d; padding: 5px 7px; text-align: left; vertical-align: top; overflow-wrap: anywhere; } th { background: #e7eee9; } .sql-result-filter-row, .sql-result-filter-count, .sql-result-export { display: none !important; } tbody tr[hidden] { display: none !important; }";
   const heading = document.createElement("h1");
   heading.textContent = queryName;
+  const description = document.createElement("p");
+  description.textContent = queryDescription;
   const summary = document.createElement("p");
   summary.textContent = container.querySelector(".sql-run-message")?.textContent || "Hasil query";
   document.head.append(style);
   const table = container.querySelector(".sql-result-table")?.cloneNode(true);
-  document.body.append(heading, summary);
+  document.body.append(heading);
+  if (queryDescription) document.body.append(description);
+  document.body.append(summary);
   if (table) {
     table.querySelector(".sql-result-filter-row")?.remove();
     document.body.append(table);
