@@ -655,9 +655,10 @@ async function deleteDBQuery(connection, query) {
 }
 
 function renderDBResult(container, result, durationMS) {
+  const rows = Array.isArray(result.rows) ? result.rows : [];
   const hasRows = result.columns?.length > 0;
   const summary = hasRows
-    ? `${result.rows.length} baris ditampilkan Â· ${durationMS} ms`
+    ? `${rows.length} baris ditampilkan Â· ${durationMS} ms`
     : `${result.rowsAffected ?? 0} baris terdampak Â· ${durationMS} ms`;
   addText(container, "div", "sql-run-message", summary);
   const exportButton = createDBButton("Export PDF", "button button-muted sql-result-export");
@@ -682,7 +683,7 @@ function renderDBResult(container, result, durationMS) {
     const list = document.createElement("datalist");
     const listID = `db-result-filter-${++dbResultFilterSequence}`;
     list.id = listID;
-    const values = [...new Set((result.rows || []).map((row) => row[index] ?? ""))];
+    const values = [...new Set(rows.map((row) => row[index] ?? ""))];
     for (const value of values) {
       const option = document.createElement("option");
       option.value = value;
@@ -710,7 +711,7 @@ function renderDBResult(container, result, durationMS) {
   head.append(filterRow);
   table.append(head);
   const body = document.createElement("tbody");
-  for (const row of result.rows || []) {
+  for (const row of rows) {
     const rowElement = document.createElement("tr");
     row.forEach((value) => addText(rowElement, "td", "", value));
     body.append(rowElement);
