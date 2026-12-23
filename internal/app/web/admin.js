@@ -2,6 +2,21 @@ const adminUserForm = document.querySelector("#admin-user-form");
 const adminUserList = document.querySelector("#admin-user-list");
 const addUserButton = document.querySelector("#add-user-button");
 const cancelUserButton = document.querySelector("#cancel-user-button");
+const adminPasswordInput = adminUserForm.elements.password;
+const adminPasswordToggle = adminUserForm.querySelector(".password-toggle");
+
+function hideAdminPassword() {
+  adminPasswordInput.type = "password";
+  adminPasswordToggle.setAttribute("aria-label", "Tampilkan password");
+  adminPasswordToggle.title = "Tampilkan password";
+}
+
+adminPasswordToggle.addEventListener("click", () => {
+  const show = adminPasswordInput.type === "password";
+  adminPasswordInput.type = show ? "text" : "password";
+  adminPasswordToggle.setAttribute("aria-label", show ? "Sembunyikan password" : "Tampilkan password");
+  adminPasswordToggle.title = show ? "Sembunyikan password" : "Tampilkan password";
+});
 
 async function loadAdminUsers() {
   try {
@@ -28,7 +43,7 @@ function renderAdminUsers(users, moduleNames) {
     info.append(role);
     const grants = document.createElement("span");
     grants.className = "admin-user-grants";
-    grants.textContent = user.isAdmin ? "Akses semua modul" : (user.modules || []).map((module) => moduleNames[module] || module).join(" Â· ") || "Belum ada akses modul";
+    grants.textContent = user.isAdmin ? "Akses semua modul" : (user.modules || []).map((module) => moduleNames[module] || module).join(" · ") || "Belum ada akses modul";
     info.append(grants);
     const actions = document.createElement("div");
     actions.className = "admin-user-actions";
@@ -53,6 +68,7 @@ function renderAdminUsers(users, moduleNames) {
 
 function resetAdminUserForm() {
   adminUserForm.reset();
+  hideAdminPassword();
   adminUserForm.elements.id.value = "";
   adminUserForm.elements.password.required = true;
   adminUserForm.querySelector('button[type="submit"]').textContent = "Simpan user";
@@ -61,6 +77,7 @@ function resetAdminUserForm() {
 
 function editAdminUser(user) {
   adminUserForm.reset();
+  hideAdminPassword();
   adminUserForm.hidden = false;
   adminUserForm.elements.id.value = user.id;
   adminUserForm.elements.username.value = user.username;
