@@ -51,7 +51,7 @@ function renderDBConnections() {
     header.append(select);
     const info = document.createElement("div");
     info.className = "db-connection-info";
-    addText(info, "strong", "", `${connection.name} · ${connection.type.toUpperCase()}`);
+    addText(info, "strong", "", `${connection.name} Â· ${connection.type.toUpperCase()}`);
     addText(info, "span", "", `${connection.username}@${connection.host}:${connection.port}/${connection.database}`);
     header.append(info);
 
@@ -190,6 +190,9 @@ function renderDBQuery(connection, query) {
   const panel = document.createElement("section");
   panel.className = "sql-query-card";
   panel.dataset.queryId = String(query.id);
+  const tab = createDBButton(query.name, "sql-query-tab");
+  tab.setAttribute("aria-expanded", "false");
+  panel.append(tab);
   const nameLabel = document.createElement("label");
   nameLabel.className = "sql-editor-label";
   nameLabel.textContent = "Nama query";
@@ -200,6 +203,7 @@ function renderDBQuery(connection, query) {
   name.value = query.name;
   name.setAttribute("aria-label", `Nama query untuk ${connection.name}`);
   nameLabel.append(name);
+  nameLabel.hidden = true;
   panel.append(nameLabel);
 
   const editorLabel = document.createElement("label");
@@ -212,16 +216,20 @@ function renderDBQuery(connection, query) {
   editor.value = query.query || "";
   editor.setAttribute("aria-label", `SQL Editor ${query.name} untuk ${connection.name}`);
   editorLabel.append(editor);
+  editorLabel.hidden = true;
   panel.append(editorLabel);
 
   const actions = document.createElement("div");
   actions.className = "sql-editor-actions";
   const save = createDBButton("Simpan query", "button button-muted");
+  save.hidden = true;
   save.addEventListener("click", () => saveDBQuery(connection, query, name, editor, save));
   actions.append(save);
   const run = createDBButton("Run", "button button-primary");
+  run.hidden = true;
   actions.append(run);
   const remove = createDBButton("Hapus query", "button button-muted");
+  remove.hidden = true;
   remove.addEventListener("click", () => deleteDBQuery(connection, query));
   actions.append(remove);
   panel.append(actions);
@@ -229,6 +237,30 @@ function renderDBQuery(connection, query) {
   const output = document.createElement("div");
   output.className = "sql-run-output";
   panel.append(output);
+  const edit = createDBButton("Edit", "button button-muted sql-query-edit");
+  edit.addEventListener("click", () => {
+    const editing = !editorLabel.hidden;
+    nameLabel.hidden = editorLabel.hidden = editing;
+    save.hidden = run.hidden = remove.hidden = editing;
+    edit.textContent = editing ? "Edit" : "Tutup editor";
+    tab.setAttribute("aria-expanded", String(!editing));
+  });
+  panel.insertBefore(edit, output);
+  tab.addEventListener("click", () => {
+    for (const other of panel.parentElement.querySelectorAll(".sql-query-card")) {
+      other.classList.toggle("active", other === panel);
+      other.querySelector(".sql-query-tab").setAttribute("aria-current", String(other === panel));
+    }
+  });
+  panel.classList.toggle("active", !panel.parentElement?.querySelector(".sql-query-card.active"));
+  output.hidden = !panel.classList.contains("active");
+  panel.addEventListener("click", (event) => {
+    if (event.target.closest(".sql-query-tab")) {
+      for (const other of panel.parentElement.querySelectorAll(".sql-query-card")) {
+        other.querySelector(".sql-run-output").hidden = other !== panel;
+      }
+    }
+  });
   run.addEventListener("click", () => runDBQuery(connection, query, name, editor, run, output));
   return panel;
 }
@@ -488,7 +520,7 @@ async function runDBQuery(connection, query, nameInput, editor, button, output) 
     query.name = nameInput.value.trim();
     query.query = editor.value;
     if (!response.success) {
-      addText(output, "div", "sql-run-message failure", `${response.error} · ${response.durationMs} ms`);
+      addText(output, "div", "sql-run-message failure", `${response.error} Â· ${response.durationMs} ms`);
       return;
     }
     renderDBResult(output, response.result, response.durationMs);
@@ -515,8 +547,8 @@ async function deleteDBQuery(connection, query) {
 function renderDBResult(container, result, durationMS) {
   const hasRows = result.columns?.length > 0;
   const summary = hasRows
-    ? `${result.rows.length} baris ditampilkan · ${durationMS} ms`
-    : `${result.rowsAffected ?? 0} baris terdampak · ${durationMS} ms`;
+    ? `${result.rows.length} baris ditampilkan Â· ${durationMS} ms`
+    : `${result.rowsAffected ?? 0} baris terdampak Â· ${durationMS} ms`;
   addText(container, "div", "sql-run-message", summary);
   if (!hasRows) return;
 
@@ -540,3 +572,4 @@ function renderDBResult(container, result, durationMS) {
   container.append(wrapper);
   if (result.truncated) addText(container, "div", "sql-result-truncated", "Hasil dipotong: batas tampilan tercapai.");
 }
+
