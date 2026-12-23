@@ -79,6 +79,9 @@ button { cursor: pointer; }
 .db-select-all input, .db-connection-checkbox { width: 14px; height: 14px; accent-color: #82c894; cursor: pointer; }
 .db-selected-count { flex: 1; color: #819087; font: 10px var(--mono); }
 .db-connection-toolbar .button { min-height: 30px; padding: 0 10px; font-size: 10px; }
+.db-connection-toolbar .db-export-all { border-color: #55725c; background: linear-gradient(135deg, #20372a, #17251d); color: #c8f0d2; letter-spacing: .15px; }
+.db-connection-toolbar .db-export-all span { color: var(--green); font-size: 14px; }
+.db-connection-toolbar .db-export-all:hover:not(:disabled) { border-color: #8bc89a; background: #254431; }
 .db-connection-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .db-connection-grid label { display: grid; min-width: 0; gap: 7px; color: #98a69e; font-size: 10px; }
 .db-connection-grid input, .db-connection-grid select { width: 100%; height: 36px; padding: 0 10px; outline: 0; border: 1px solid #303c37; border-radius: 7px; background: #111816; color: #e2ebe5; font-size: 11px; }
