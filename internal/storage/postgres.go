@@ -329,7 +329,16 @@ func (s *Store) migrate(ctx context.Context) error {
 			title VARCHAR(80) NOT NULL,
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
-		`INSERT INTO workspaces (id, title) VALUES ('default', 'Default workspace') ON CONFLICT (id) DO NOTHING`,
+		`CREATE TABLE IF NOT EXISTS app_settings (
+			setting_key TEXT PRIMARY KEY,
+			setting_value TEXT NOT NULL
+		)`,
+		`DO $$ BEGIN
+			IF NOT EXISTS (SELECT 1 FROM app_settings WHERE setting_key = 'default_workspace_seeded') THEN
+				INSERT INTO workspaces (id, title) VALUES ('default', 'Default workspace') ON CONFLICT (id) DO NOTHING;
+				INSERT INTO app_settings (setting_key, setting_value) VALUES ('default_workspace_seeded', 'true') ON CONFLICT (setting_key) DO NOTHING;
+			END IF;
+		END $$`,
 		`CREATE TABLE IF NOT EXISTS connections (
 			id TEXT PRIMARY KEY,
 			workspace_id TEXT NOT NULL DEFAULT 'default' REFERENCES workspaces(id),
@@ -426,3 +435,4 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	return nil
 }
+
