@@ -668,6 +668,9 @@ function renderDBResult(container, result, durationMS) {
     ? `${result.rows.length} baris ditampilkan Â· ${durationMS} ms`
     : `${result.rowsAffected ?? 0} baris terdampak Â· ${durationMS} ms`;
   addText(container, "div", "sql-run-message", summary);
+  const exportButton = createDBButton("Export PDF", "button button-muted sql-result-export");
+  exportButton.addEventListener("click", () => exportDBResultPDF(container));
+  container.append(exportButton);
   if (!hasRows) return;
 
   const wrapper = document.createElement("div");
@@ -678,6 +681,30 @@ function renderDBResult(container, result, durationMS) {
   const heading = document.createElement("tr");
   result.columns.forEach((column) => addText(heading, "th", "", column));
   head.append(heading);
+  const filters = result.columns.map(() => "");
+  const filterRow = document.createElement("tr");
+  filterRow.className = "sql-result-filter-row";
+  result.columns.forEach((column, index) => {
+    const cell = document.createElement("th");
+    const input = document.createElement("input");
+    input.type = "search";
+    input.className = "sql-result-filter";
+    input.placeholder = `Filter ${column}`;
+    input.setAttribute("aria-label", `Filter kolom ${column}`);
+    input.addEventListener("input", () => {
+      filters[index] = input.value.trim().toLocaleLowerCase();
+      let visible = 0;
+      for (const row of body.rows) {
+        const matches = filters.every((filter, columnIndex) => !filter || row.cells[columnIndex].textContent.toLocaleLowerCase().includes(filter));
+        row.hidden = !matches;
+        if (matches) visible += 1;
+      }
+      count.textContent = `${visible} dari ${body.rows.length} baris`;
+    });
+    cell.append(input);
+    filterRow.append(cell);
+  });
+  head.append(filterRow);
   table.append(head);
   const body = document.createElement("tbody");
   for (const row of result.rows || []) {
@@ -686,8 +713,37 @@ function renderDBResult(container, result, durationMS) {
     body.append(rowElement);
   }
   table.append(body);
+  const count = addText(container, "div", "sql-result-filter-count", `${body.rows.length} dari ${body.rows.length} baris`);
   wrapper.append(table);
   container.append(wrapper);
   if (result.truncated) addText(container, "div", "sql-result-truncated", "Hasil dipotong: batas tampilan tercapai.");
+}
+
+function exportDBResultPDF(container) {
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    notify("Izinkan pop-up untuk membuka ekspor PDF.");
+    return;
+  }
+  const panel = container.closest(".sql-query-panel");
+  const queryName = panel?.querySelector(".sql-query-name")?.value
+    || panel?.querySelector(".sql-query-tab")?.textContent
+    || "Hasil query";
+  const document = printWindow.document;
+  document.title = `${queryName} - Hasil query`;
+  const style = document.createElement("style");
+  style.textContent = "@page { size: landscape; margin: 12mm; } body { font: 11px Arial, sans-serif; color: #17221b; } h1 { font-size: 18px; margin: 0 0 8px; } p { color: #526057; margin: 0 0 12px; } table { width: 100%; border-collapse: collapse; table-layout: auto; } th, td { border: 1px solid #9aa69d; padding: 5px 7px; text-align: left; vertical-align: top; overflow-wrap: anywhere; } th { background: #e7eee9; } .sql-result-filter-row, .sql-result-filter-count, .sql-result-export { display: none !important; } tbody tr[hidden] { display: none !important; }";
+  const heading = document.createElement("h1");
+  heading.textContent = queryName;
+  const summary = document.createElement("p");
+  summary.textContent = container.querySelector(".sql-run-message")?.textContent || "Hasil query";
+  document.head.append(style);
+  const table = container.querySelector(".sql-result-table")?.cloneNode(true);
+  document.body.append(heading, summary);
+  if (table) document.body.append(table);
+  printWindow.addEventListener("afterprint", () => printWindow.close(), { once: true });
+  document.close();
+  printWindow.focus();
+  printWindow.print();
 }
 
