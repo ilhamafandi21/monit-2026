@@ -116,6 +116,7 @@ button { cursor: pointer; }
 .sql-query-tab[aria-selected="true"] { border-color: #55725c; background: #19251e; color: var(--green); }
 .sql-query-tab-item .button { min-height: 28px; padding: 0 8px; font-size: 10px; }
 .sql-query-panel { min-width: 0; padding: 12px; border: 1px solid #293730; border-radius: 9px; background: #101715; }
+.sql-query-panel [hidden] { display: none !important; }
 .sql-query-panel .sql-editor-label { margin-top: 10px; }
 .sql-query-panel .sql-editor-label:first-child { margin-top: 0; }
 .sql-query-tab-edit { min-width: 40px; }
