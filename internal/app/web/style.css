@@ -109,6 +109,7 @@ button { cursor: pointer; }
 .db-delete-button:hover { border-color: #a95c5c; color: #ffaaaa; }
 .db-query-details { grid-column: 1 / -1; border-top: 1px solid #27332d; padding-top: 9px; }
 .db-connection-run-output { display: grid; gap: 3px; font: 9px var(--mono); }
+.db-connection-run-meta { margin-bottom: 4px; color: #84978b; font: 9px var(--mono); }
 .db-connection-run-line { overflow-wrap: anywhere; color: #9baaa0; }
 .db-connection-run-line.success { color: #91dca1; }
 .db-connection-run-line.failure { color: var(--red); }
@@ -121,6 +122,10 @@ button { cursor: pointer; }
 .sql-query-tab { min-height: 30px; max-width: 220px; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #aebbb2; text-align: left; font-size: 11px; }
 .sql-query-tab[aria-selected="true"] { border-color: #55725c; background: #19251e; color: var(--green); }
 .sql-query-tab-item .button { min-height: 28px; padding: 0 8px; font-size: 10px; }
+.sql-query-tab-item .sql-query-tab-run { flex: 0 0 auto; min-width: 54px !important; min-height: 28px !important; padding: 0 10px !important; }
+.sql-query-tab-item .sql-query-tab-edit { min-width: 42px; }
+.sql-query-tab-item .sql-query-tab-delete { min-height: 28px; padding: 0 9px; border-color: #543a38; color: #e6aaa4; }
+.sql-query-tab-item .sql-query-tab-delete:hover { border-color: #a45d56; background: #30201e; color: #ffd1cb; }
 .sql-query-panel { min-width: 0; padding: 12px; border: 1px solid #293730; border-radius: 9px; background: #101715; }
 .sql-query-panel [hidden] { display: none !important; }
 .sql-query-panel .sql-editor-label { margin-top: 10px; }
@@ -136,15 +141,17 @@ button { cursor: pointer; }
 .sql-editor:focus { border-color: #739c7f; box-shadow: 0 0 0 2px rgba(111, 172, 127, .12); }
 .sql-editor-actions { justify-content: flex-end; margin-top: 9px; }
 .sql-run-output { margin-top: 12px; }
-.sql-run-message { margin-bottom: 8px; color: #a8b5ac; font: 10px var(--mono); }
-.sql-output-title { margin: 10px 0 4px; color: #d9eee0; font-size: 13px; font-weight: 600; }
+.sql-output-toolbar { display: flex; align-items: center; gap: 12px; min-height: 32px; margin: 0 0 7px; }
+.sql-run-message { flex: 0 0 auto; margin: 0; color: #a8b5ac; font: 10px var(--mono); }
+.sql-output-title { flex: 0 1 auto; margin: 0; color: #d9eee0; font-size: 13px; font-weight: 600; }
 .sql-output-description { margin: 0 0 9px; color: #91a096; font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sql-run-message.failure { color: var(--red); white-space: pre-wrap; overflow-wrap: anywhere; }
-.sql-result-export { min-height: 29px; margin: 0 0 8px; padding: 0 10px; }
-.sql-result-filter-count { margin: 0 0 7px; color: #87958c; font: 9px var(--mono); }
+.sql-result-export { flex: 0 0 auto; min-height: 28px; margin: 0; padding: 0 10px; }
+.sql-result-filter-count { flex: 0 0 auto; margin: 0 0 0 auto; color: #87958c; font: 9px var(--mono); }
 .sql-result-table-wrap { max-width: 100%; overflow: auto; border: 1px solid #2a3731; border-radius: 7px; }
 .sql-result-table { width: 100%; border-collapse: collapse; font: 10px/1.45 var(--mono); }
 .sql-result-table th, .sql-result-table td { max-width: 360px; padding: 8px 10px; border-right: 1px solid #29352f; border-bottom: 1px solid #29352f; text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sql-result-table th.row-number, .sql-result-table td.row-number { width: 44px; min-width: 44px; max-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 .sql-result-table th { position: sticky; top: 0; background: #202a25; color: #b8d9c0; }
 .sql-result-filter-row th { top: 28px; padding: 5px; background: #17211c; }
 .sql-result-filter { width: 100%; min-width: 75px; height: 27px; padding: 0 7px; outline: 0; border: 1px solid #35433b; border-radius: 5px; background: #101715; color: #e2ebe5; font: 9px var(--sans); }
@@ -153,6 +160,7 @@ button { cursor: pointer; }
 .sql-result-table tr:last-child td { border-bottom: 0; }
 .sql-result-table th:last-child, .sql-result-table td:last-child { border-right: 0; }
 .sql-result-truncated { margin-top: 7px; color: #d3b780; font: 10px var(--mono); }
+@media (max-width: 680px) { .sql-output-toolbar { flex-wrap: wrap; gap: 7px 10px; } .sql-result-filter-count { margin-left: 0; } }
 
 .intro { min-height: 251px; display: flex; align-items: center; justify-content: space-between; position: relative; overflow: hidden; }
 .eyebrow { margin: 0 0 11px; color: #84988c; font: 10px var(--mono); letter-spacing: 1.6px; }
