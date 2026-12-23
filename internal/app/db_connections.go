@@ -26,12 +26,14 @@ type dbConnectionRequest struct {
 	Password string `json:"password"`
 	InitialQueryID int64 `json:"initialQueryId"`
 	InitialQueryName string `json:"initialQueryName"`
+	InitialQueryDescription string `json:"initialQueryDescription"`
 	InitialQuery string `json:"initialQuery"`
 }
 
 type dbQueryRequest struct {
-	Name  string `json:"name"`
-	Query string `json:"query"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Query       string `json:"query"`
 }
 
 func (s *Server) handleDBConnections(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +56,7 @@ func (s *Server) handleDBConnections(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		initialQuery := storage.DBQuery{Name: strings.TrimSpace(request.InitialQueryName), Query: request.InitialQuery}
+		initialQuery := storage.DBQuery{Name: strings.TrimSpace(request.InitialQueryName), Description: strings.TrimSpace(request.InitialQueryDescription), Query: request.InitialQuery}
 		if initialQuery.Name == "" { initialQuery.Name = "Query 1" }
 		if err := validateDBQuery(initialQuery); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -161,6 +163,7 @@ func (s *Server) handleDBConnection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			query.Name = strings.TrimSpace(request.InitialQueryName)
+			query.Description = strings.TrimSpace(request.InitialQueryDescription)
 			query.Query = request.InitialQuery
 			if err := validateDBQuery(query); err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
@@ -314,7 +317,7 @@ func (s *Server) handleDBQueries(w http.ResponseWriter, r *http.Request, connect
 			if !decodeJSON(w, r, &request) {
 				return
 			}
-			query := storage.DBQuery{Name: strings.TrimSpace(request.Name), Query: request.Query}
+			query := storage.DBQuery{Name: strings.TrimSpace(request.Name), Description: strings.TrimSpace(request.Description), Query: request.Query}
 			if err := validateDBQuery(query); err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
 				return
@@ -372,6 +375,7 @@ func (s *Server) handleDBQueries(w http.ResponseWriter, r *http.Request, connect
 			return
 		}
 		query.Name = strings.TrimSpace(request.Name)
+		query.Description = strings.TrimSpace(request.Description)
 		query.Query = request.Query
 		if err := validateDBQuery(query); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -428,6 +432,7 @@ func (s *Server) handleDBQueryRun(w http.ResponseWriter, r *http.Request, connec
 		return
 	}
 	query.Name = strings.TrimSpace(request.Name)
+	query.Description = strings.TrimSpace(request.Description)
 	query.Query = request.Query
 	if err := validateDBQuery(query); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -471,6 +476,9 @@ func (s *Server) handleDBQueryRun(w http.ResponseWriter, r *http.Request, connec
 func validateDBQuery(query storage.DBQuery) error {
 	if query.Name == "" || len([]rune(query.Name)) > 80 {
 		return errors.New("nama query harus 1 sampai 80 karakter")
+	}
+	if len([]rune(query.Description)) > 2000 {
+		return errors.New("deskripsi query maksimal 2000 karakter")
 	}
 	if len(query.Query) > 64*1024 {
 		return errors.New("SQL query maksimal 64 KB")
