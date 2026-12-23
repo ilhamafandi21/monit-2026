@@ -167,7 +167,6 @@ func (s *Server) handleWorkspace(w http.ResponseWriter, r *http.Request) {
 		if !updated { http.NotFound(w, r); return }
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodDelete:
-		if id == "default" { writeError(w, http.StatusConflict, "Default workspace cannot be deleted"); return }
 		connections, err := s.db.ListConnections(r.Context(), id)
 		if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspace connections"); return }
 		deleted, err := s.db.DeleteWorkspace(r.Context(), id)
@@ -712,3 +711,4 @@ func writeError(w http.ResponseWriter, status int, message string) {
 func methodNotAllowed(w http.ResponseWriter) {
 	writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 }
+
