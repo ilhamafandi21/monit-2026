@@ -128,10 +128,15 @@ button { cursor: pointer; }
 .sql-run-output { margin-top: 12px; }
 .sql-run-message { margin-bottom: 8px; color: #a8b5ac; font: 10px var(--mono); }
 .sql-run-message.failure { color: var(--red); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sql-result-export { min-height: 29px; margin: 0 0 8px; padding: 0 10px; }
+.sql-result-filter-count { margin: 0 0 7px; color: #87958c; font: 9px var(--mono); }
 .sql-result-table-wrap { max-width: 100%; overflow: auto; border: 1px solid #2a3731; border-radius: 7px; }
 .sql-result-table { width: 100%; border-collapse: collapse; font: 10px/1.45 var(--mono); }
 .sql-result-table th, .sql-result-table td { max-width: 360px; padding: 8px 10px; border-right: 1px solid #29352f; border-bottom: 1px solid #29352f; text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sql-result-table th { position: sticky; top: 0; background: #202a25; color: #b8d9c0; }
+.sql-result-filter-row th { top: 28px; padding: 5px; background: #17211c; }
+.sql-result-filter { width: 100%; min-width: 75px; height: 27px; padding: 0 7px; outline: 0; border: 1px solid #35433b; border-radius: 5px; background: #101715; color: #e2ebe5; font: 9px var(--sans); }
+.sql-result-filter:focus { border-color: #739c7f; }
 .sql-result-table td { color: #aab8af; }
 .sql-result-table tr:last-child td { border-bottom: 0; }
 .sql-result-table th:last-child, .sql-result-table td:last-child { border-right: 0; }
