@@ -17,27 +17,27 @@ type URLCheckHistory struct {
 	CheckedAt  time.Time `json:"checkedAt"`
 }
 
-func (s *Store) ReplaceURLs(ctx context.Context, urls []string) error {
+func (s *Store) ReplaceURLs(ctx context.Context, ownerID string, urls []string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin URL list update: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM url_checker_urls`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM url_checker_urls WHERE owner_user_id = $1`, ownerID); err != nil {
 		return fmt.Errorf("clear saved URLs: %w", err)
 	}
 	if len(urls) > 0 {
 		var query strings.Builder
-		query.WriteString(`INSERT INTO url_checker_urls (url, position) VALUES `)
+		query.WriteString(`INSERT INTO url_checker_urls (owner_user_id, url, position) VALUES `)
 		query.Grow(len(urls) * 16)
-		args := make([]interface{}, 0, len(urls)*2)
+		args := make([]interface{}, 0, len(urls)*3)
 		for index, value := range urls {
 			if index > 0 {
 				query.WriteByte(',')
 			}
-			firstArg := index*2 + 1
-			fmt.Fprintf(&query, "($%d,$%d)", firstArg, firstArg+1)
-			args = append(args, value, index)
+			firstArg := index*3 + 1
+			fmt.Fprintf(&query, "($%d,$%d,$%d)", firstArg, firstArg+1, firstArg+2)
+			args = append(args, ownerID, value, index)
 		}
 		if _, err := tx.ExecContext(ctx, query.String(), args...); err != nil {
 			return fmt.Errorf("save URLs: %w", err)
@@ -49,8 +49,8 @@ func (s *Store) ReplaceURLs(ctx context.Context, urls []string) error {
 	return nil
 }
 
-func (s *Store) ListURLs(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT url FROM url_checker_urls ORDER BY position, id`)
+func (s *Store) ListURLs(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT url FROM url_checker_urls WHERE owner_user_id = $1 ORDER BY position, id`, ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("query saved URLs: %w", err)
 	}
@@ -70,21 +70,21 @@ func (s *Store) ListURLs(ctx context.Context) ([]string, error) {
 	return urls, nil
 }
 
-func (s *Store) SaveURLHistory(ctx context.Context, entries []URLCheckHistory) error {
+func (s *Store) SaveURLHistory(ctx context.Context, ownerID string, entries []URLCheckHistory) error {
 	if len(entries) == 0 {
 		return nil
 	}
 	var query strings.Builder
-	query.WriteString(`INSERT INTO url_check_history (url, status_code, success, duration_ms, error, checked_at) VALUES `)
+	query.WriteString(`INSERT INTO url_check_history (owner_user_id, url, status_code, success, duration_ms, error, checked_at) VALUES `)
 	query.Grow(len(entries) * 40)
-	args := make([]interface{}, 0, len(entries)*6)
+	args := make([]interface{}, 0, len(entries)*7)
 	for index, entry := range entries {
 		if index > 0 {
 			query.WriteByte(',')
 		}
-		firstArg := index*6 + 1
-		fmt.Fprintf(&query, "($%d,$%d,$%d,$%d,$%d,$%d)", firstArg, firstArg+1, firstArg+2, firstArg+3, firstArg+4, firstArg+5)
-		args = append(args, entry.URL, entry.StatusCode, entry.Success, entry.DurationMS, entry.Error, entry.CheckedAt)
+		firstArg := index*7 + 1
+		fmt.Fprintf(&query, "($%d,$%d,$%d,$%d,$%d,$%d,$%d)", firstArg, firstArg+1, firstArg+2, firstArg+3, firstArg+4, firstArg+5, firstArg+6)
+		args = append(args, ownerID, entry.URL, entry.StatusCode, entry.Success, entry.DurationMS, entry.Error, entry.CheckedAt)
 	}
 	if _, err := s.db.ExecContext(ctx, query.String(), args...); err != nil {
 		return fmt.Errorf("save URL check history: %w", err)
@@ -92,15 +92,15 @@ func (s *Store) SaveURLHistory(ctx context.Context, entries []URLCheckHistory) e
 	return nil
 }
 
-func (s *Store) CountURLHistory(ctx context.Context) (int, error) {
+func (s *Store) CountURLHistory(ctx context.Context, ownerID string) (int, error) {
 	var count int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM url_check_history`).Scan(&count); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM url_check_history WHERE owner_user_id = $1`, ownerID).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count URL check history: %w", err)
 	}
 	return count, nil
 }
 
-func (s *Store) ListURLHistory(ctx context.Context, limit, offset int) ([]URLCheckHistory, error) {
+func (s *Store) ListURLHistory(ctx context.Context, ownerID string, limit, offset int) ([]URLCheckHistory, error) {
 	if limit < 1 || limit > 100 {
 		limit = 15
 	}
@@ -109,8 +109,8 @@ func (s *Store) ListURLHistory(ctx context.Context, limit, offset int) ([]URLChe
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, url, status_code, success, duration_ms, error, checked_at
-		FROM url_check_history ORDER BY checked_at DESC, id DESC LIMIT $1 OFFSET $2
-	`, limit, offset)
+		FROM url_check_history WHERE owner_user_id = $1 ORDER BY checked_at DESC, id DESC LIMIT $2 OFFSET $3
+	`, ownerID, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("query URL check history: %w", err)
 	}
@@ -130,23 +130,23 @@ func (s *Store) ListURLHistory(ctx context.Context, limit, offset int) ([]URLChe
 	return entries, nil
 }
 
-func (s *Store) DeleteURLHistory(ctx context.Context, period string) (int64, error) {
+func (s *Store) DeleteURLHistory(ctx context.Context, ownerID, period string) (int64, error) {
 	query := ""
 	switch period {
 	case "hour":
-		query = `DELETE FROM url_check_history WHERE checked_at >= NOW() - INTERVAL '1 hour'`
+		query = `DELETE FROM url_check_history WHERE owner_user_id = $1 AND checked_at >= NOW() - INTERVAL '1 hour'`
 	case "today":
-		query = `DELETE FROM url_check_history WHERE checked_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')`
+		query = `DELETE FROM url_check_history WHERE owner_user_id = $1 AND checked_at >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')`
 	case "3days":
-		query = `DELETE FROM url_check_history WHERE checked_at >= NOW() - INTERVAL '3 days'`
+		query = `DELETE FROM url_check_history WHERE owner_user_id = $1 AND checked_at >= NOW() - INTERVAL '3 days'`
 	case "7days":
-		query = `DELETE FROM url_check_history WHERE checked_at >= NOW() - INTERVAL '7 days'`
+		query = `DELETE FROM url_check_history WHERE owner_user_id = $1 AND checked_at >= NOW() - INTERVAL '7 days'`
 	case "all":
-		query = `DELETE FROM url_check_history`
+		query = `DELETE FROM url_check_history WHERE owner_user_id = $1`
 	default:
 		return 0, fmt.Errorf("invalid URL history deletion period")
 	}
-	result, err := s.db.ExecContext(ctx, query)
+	result, err := s.db.ExecContext(ctx, query, ownerID)
 	if err != nil {
 		return 0, fmt.Errorf("delete URL check history: %w", err)
 	}
@@ -156,3 +156,4 @@ func (s *Store) DeleteURLHistory(ctx context.Context, period string) (int64, err
 	}
 	return deleted, nil
 }
+
