@@ -7,13 +7,14 @@ import (
 )
 
 type DBConnection struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Type     string `json:"type"`
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	Database string `json:"database"`
-	Username string `json:"username"`
+	ID          string    `json:"id"`
+	OwnerUserID string    `json:"-"`
+	Name        string    `json:"name"`
+	Type        string    `json:"type"`
+	Host        string    `json:"host"`
+	Port        int       `json:"port"`
+	Database    string    `json:"database"`
+	Username    string    `json:"username"`
 	Queries     []DBQuery `json:"queries"`
 	HasPassword bool      `json:"hasPassword"`
 }
@@ -26,11 +27,11 @@ type DBQuery struct {
 	Position    int    `json:"position"`
 }
 
-func (s *Store) ListDBConnections(ctx context.Context) ([]DBConnection, error) {
+func (s *Store) ListDBConnections(ctx context.Context, ownerID string) ([]DBConnection, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, name, db_type, host, port, database_name, username, password_encrypted IS NOT NULL
-		FROM db_connections ORDER BY created_at, id
-	`)
+		FROM db_connections WHERE owner_user_id = $1 ORDER BY created_at, id
+	`, ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("query database connections: %w", err)
 	}
@@ -49,7 +50,7 @@ func (s *Store) ListDBConnections(ctx context.Context) ([]DBConnection, error) {
 		return nil, fmt.Errorf("iterate database connections: %w", err)
 	}
 	rows.Close()
-	queries, err := s.listAllDBQueries(ctx)
+	queries, err := s.listAllDBQueries(ctx, ownerID)
 	if err != nil {
 		return nil, err
 	}
@@ -82,17 +83,17 @@ func (s *Store) ListDBConnectionPasswords(ctx context.Context) (map[string][]byt
 	return passwords, rows.Err()
 }
 
-func (s *Store) CreateDBConnection(ctx context.Context, connection DBConnection, encryptedPassword []byte, initial DBQuery) (DBQuery, error) {
+func (s *Store) CreateDBConnection(ctx context.Context, ownerID string, connection DBConnection, encryptedPassword []byte, initial DBQuery) (DBQuery, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return DBQuery{}, fmt.Errorf("begin database connection create: %w", err)
 	}
 	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO db_connections (id, name, db_type, host, port, database_name, username, sql_text, password_encrypted)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, '', $8)
+		INSERT INTO db_connections (id, name, db_type, host, port, database_name, username, sql_text, password_encrypted, owner_user_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, '', $8, $9)
 	`, connection.ID, connection.Name, connection.Type, connection.Host, connection.Port,
-		connection.Database, connection.Username, encryptedPassword)
+		connection.Database, connection.Username, encryptedPassword, ownerID)
 	if err != nil {
 		return DBQuery{}, fmt.Errorf("insert database connection: %w", err)
 	}
@@ -110,14 +111,14 @@ func (s *Store) CreateDBConnection(ctx context.Context, connection DBConnection,
 	return initialQuery, nil
 }
 
-func (s *Store) UpdateDBConnection(ctx context.Context, connection DBConnection, encryptedPassword []byte, updatePassword bool) (bool, error) {
+func (s *Store) UpdateDBConnection(ctx context.Context, ownerID string, connection DBConnection, encryptedPassword []byte, updatePassword bool) (bool, error) {
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE db_connections SET name = $1, db_type = $2, host = $3, port = $4,
 			database_name = $5, username = $6,
 			password_encrypted = CASE WHEN $7 THEN $8 ELSE password_encrypted END
-		WHERE id = $9
+		WHERE id = $9 AND owner_user_id = $10
 	`, connection.Name, connection.Type, connection.Host, connection.Port, connection.Database,
-		connection.Username, updatePassword, encryptedPassword, connection.ID)
+		connection.Username, updatePassword, encryptedPassword, connection.ID, ownerID)
 	if err != nil {
 		return false, fmt.Errorf("update database connection: %w", err)
 	}
@@ -128,8 +129,8 @@ func (s *Store) UpdateDBConnection(ctx context.Context, connection DBConnection,
 	return count > 0, nil
 }
 
-func (s *Store) DeleteDBConnection(ctx context.Context, id string) (bool, error) {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM db_connections WHERE id = $1`, id)
+func (s *Store) DeleteDBConnection(ctx context.Context, ownerID, id string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM db_connections WHERE owner_user_id = $1 AND id = $2`, ownerID, id)
 	if err != nil {
 		return false, fmt.Errorf("delete database connection: %w", err)
 	}
@@ -140,13 +141,13 @@ func (s *Store) DeleteDBConnection(ctx context.Context, id string) (bool, error)
 	return count > 0, nil
 }
 
-func (s *Store) GetDBConnection(ctx context.Context, id string) (DBConnection, bool, error) {
+func (s *Store) GetDBConnection(ctx context.Context, ownerID, id string) (DBConnection, bool, error) {
 	var connection DBConnection
 	err := s.db.QueryRowContext(ctx, `
 		SELECT id, name, db_type, host, port, database_name, username,
 			password_encrypted IS NOT NULL
-		FROM db_connections WHERE id = $1
-	`, id).Scan(&connection.ID, &connection.Name, &connection.Type, &connection.Host,
+		FROM db_connections WHERE owner_user_id = $1 AND id = $2
+	`, ownerID, id).Scan(&connection.ID, &connection.Name, &connection.Type, &connection.Host,
 		&connection.Port, &connection.Database, &connection.Username, &connection.HasPassword)
 	if err == sql.ErrNoRows {
 		return DBConnection{}, false, nil
@@ -162,11 +163,12 @@ type dbQueryWithConnection struct {
 	ConnectionID string
 }
 
-func (s *Store) listAllDBQueries(ctx context.Context) ([]dbQueryWithConnection, error) {
+func (s *Store) listAllDBQueries(ctx context.Context, ownerID string) ([]dbQueryWithConnection, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, connection_id, name, description, sql_text, position
-		FROM db_connection_queries ORDER BY connection_id, position, id
-	`)
+		SELECT q.id, q.connection_id, q.name, q.description, q.sql_text, q.position
+		FROM db_connection_queries q JOIN db_connections c ON c.id = q.connection_id
+		WHERE c.owner_user_id = $1 ORDER BY q.connection_id, q.position, q.id
+	`, ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("query saved SQL queries: %w", err)
 	}
