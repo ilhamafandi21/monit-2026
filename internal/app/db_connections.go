@@ -499,16 +499,8 @@ func validateDBConnection(request dbConnectionRequest) (storage.DBConnection, er
 		if connection.Port == 0 {
 			connection.Port = 1521
 		}
-	case "postgresql":
-		if connection.Port == 0 {
-			connection.Port = 5432
-		}
-	case "mysql":
-		if connection.Port == 0 {
-			connection.Port = 3306
-		}
 	default:
-		return storage.DBConnection{}, errors.New("pilih Oracle, PostgreSQL, atau MySQL")
+		return storage.DBConnection{}, errors.New("pilih Oracle")
 	}
 	if connection.Host == "" || len(connection.Host) > 253 || strings.ContainsAny(connection.Host, " \t\r\n") {
 		return storage.DBConnection{}, errors.New("host database tidak valid")
@@ -524,3 +516,4 @@ func validateDBConnection(request dbConnectionRequest) (storage.DBConnection, er
 	}
 	return connection, nil
 }
+
