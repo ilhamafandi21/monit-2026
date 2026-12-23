@@ -17,11 +17,16 @@ let dbResultFilterSequence = 0;
 const selectedDBConnections = new Set();
 const selectedDBQueries = new Map();
 let dbConnectionsRunning = false;
+let dbConnectionSelectionInitialized = false;
 
 async function loadDBConnections() {
   try {
     const data = await request("/api/db-connections");
     dbConnections = data.connections || [];
+    if (!dbConnectionSelectionInitialized) {
+      for (const connection of dbConnections) selectedDBConnections.add(connection.id);
+      dbConnectionSelectionInitialized = true;
+    }
     for (const connection of dbConnections) {
       for (const query of connection.queries || []) {
         const key = dbQueryKey(connection, query);
@@ -127,7 +132,7 @@ function updateDBSelectionControls() {
   selectAllDBConnections.checked = dbConnections.length > 0 && selectedCount === dbConnections.length;
   selectAllDBConnections.indeterminate = selectedCount > 0 && selectedCount < dbConnections.length;
   runSelectedDBButton.disabled = selectedCount === 0 || dbConnectionsRunning;
-  runAllDBButton.disabled = dbConnections.length === 0 || dbConnectionsRunning;
+  runAllDBButton.disabled = selectedCount === 0 || dbConnectionsRunning;
   const selectedQueryCount = dbConnections.filter((connection) => connection.type === "oracle").reduce((count, connection) => count + (connection.queries || []).filter((query) => selectedDBQueries.get(dbQueryKey(connection, query)) === true).length, 0);
   runCheckedQueriesButton.disabled = selectedQueryCount === 0 || dbConnectionsRunning;
   runCheckedQueriesButton.textContent = `Run query terpilih (${selectedQueryCount})`;
@@ -226,6 +231,11 @@ async function runDBConnection(connection, button, output) {
   button.disabled = true;
   button.textContent = "...";
   output.replaceChildren();
+  const localRunTime = new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  }).format(new Date());
+  addText(output, "div", "db-connection-run-meta", `Waktu run: ${localRunTime}`);
   let succeeded = true;
   try {
     for (const query of connection.queries) {
@@ -304,6 +314,11 @@ function renderDBQuery(connection, query, active = false) {
   tabItem.append(nameRun);
   const edit = createDBButton("Edit", "button button-muted sql-query-tab-edit");
   tabItem.append(edit);
+  const deleteButton = createDBButton("Hapus", "button button-muted sql-query-tab-delete");
+  deleteButton.title = `Hapus query ${query.name}`;
+  deleteButton.setAttribute("aria-label", `Hapus query ${query.name}`);
+  deleteButton.addEventListener("click", () => deleteDBQuery(connection, query));
+  tabItem.append(deleteButton);
   const nameLabel = document.createElement("label");
   nameLabel.className = "sql-editor-label";
   nameLabel.textContent = "Nama query";
@@ -352,10 +367,6 @@ function renderDBQuery(connection, query, active = false) {
   const run = createDBButton("Run", "button button-primary");
   run.hidden = true;
   actions.append(run);
-  const remove = createDBButton("Hapus query", "button button-muted");
-  remove.hidden = true;
-  remove.addEventListener("click", () => deleteDBQuery(connection, query));
-  actions.append(remove);
   panel.append(actions);
 
   const output = document.createElement("div");
@@ -373,7 +384,7 @@ function renderDBQuery(connection, query, active = false) {
       editor.value = query.query || "";
     }
     nameLabel.hidden = descriptionLabel.hidden = editorLabel.hidden = editing;
-    save.hidden = run.hidden = remove.hidden = editing;
+    save.hidden = run.hidden = editing;
     edit.textContent = editing ? "Edit" : "Batal / tutup edit";
   });
   tab.addEventListener("click", activate);
@@ -545,6 +556,7 @@ dbConnectionForm.addEventListener("submit", async (event) => {
     } : item);
     else {
       dbConnections.push(saved);
+      selectedDBConnections.add(saved.id);
       for (const query of clonedQueries) {
         try {
           const clonedQuery = await request(`/api/db-connections/${encodeURIComponent(saved.id)}/queries`, {
@@ -687,7 +699,10 @@ function renderDBOutputHeader(container, query) {
   const panel = container.closest(".sql-query-panel");
   const title = query?.name || panel?.querySelector(".sql-query-name")?.value || "Hasil query";
   const description = query?.description ?? panel?.querySelector(".sql-query-description")?.value ?? "";
-  addText(container, "h3", "sql-output-title", title);
+  const toolbar = document.createElement("div");
+  toolbar.className = "sql-output-toolbar";
+  addText(toolbar, "h3", "sql-output-title", title);
+  container.append(toolbar);
   if (description.trim()) addText(container, "p", "sql-output-description", description.trim());
   updateDBSelectionControls();
 }
@@ -699,10 +714,11 @@ function renderDBResult(container, result, durationMS, query) {
   const summary = hasRows
     ? `${rows.length} baris ditampilkan Â· ${durationMS} ms`
     : `${result.rowsAffected ?? 0} baris terdampak Â· ${durationMS} ms`;
-  addText(container, "div", "sql-run-message", summary);
+  const toolbar = container.querySelector(".sql-output-toolbar");
+  addText(toolbar, "div", "sql-run-message", summary);
   const exportButton = createDBButton("Export PDF", "button button-muted sql-result-export");
   exportButton.addEventListener("click", () => exportDBResultPDF(container));
-  container.append(exportButton);
+  toolbar.append(exportButton);
   if (!hasRows) return;
 
   const wrapper = document.createElement("div");
@@ -712,10 +728,18 @@ function renderDBResult(container, result, durationMS, query) {
   const head = document.createElement("thead");
   const heading = document.createElement("tr");
   result.columns.forEach((column) => addText(heading, "th", "", column));
+  const hasDataRows = rows.length > 0;
+  if (hasDataRows) {
+    const numberHeading = document.createElement("th");
+    numberHeading.className = "row-number";
+    numberHeading.textContent = "No.";
+    heading.prepend(numberHeading);
+  }
   head.append(heading);
   const filters = result.columns.map(() => "");
   const filterRow = document.createElement("tr");
   filterRow.className = "sql-result-filter-row";
+  if (hasDataRows) filterRow.append(document.createElement("th"));
   result.columns.forEach((column, index) => {
     const cell = document.createElement("th");
     const input = document.createElement("input");
@@ -737,9 +761,15 @@ function renderDBResult(container, result, durationMS, query) {
       filters[index] = input.value.trim().toLocaleLowerCase();
       let visible = 0;
       for (const row of body.rows) {
-        const matches = filters.every((filter, columnIndex) => !filter || row.cells[columnIndex].textContent.toLocaleLowerCase().includes(filter));
+        const offset = hasDataRows ? 1 : 0;
+        const matches = filters.every((filter, columnIndex) => !filter || row.cells[columnIndex + offset].textContent.toLocaleLowerCase().includes(filter));
         row.hidden = !matches;
-        if (matches) visible += 1;
+        if (matches) {
+          visible += 1;
+          if (hasDataRows) row.cells[0].textContent = String(visible);
+        } else if (hasDataRows) {
+          row.cells[0].textContent = "";
+        }
       }
       count.textContent = `${visible} dari ${body.rows.length} baris`;
     });
@@ -753,10 +783,16 @@ function renderDBResult(container, result, durationMS, query) {
   for (const row of rows) {
     const rowElement = document.createElement("tr");
     row.forEach((value) => addText(rowElement, "td", "", value));
+    if (hasDataRows) {
+      const numberCell = document.createElement("td");
+      numberCell.className = "row-number";
+      numberCell.textContent = String(body.rows.length + 1);
+      rowElement.prepend(numberCell);
+    }
     body.append(rowElement);
   }
   table.append(body);
-  const count = addText(container, "div", "sql-result-filter-count", `${body.rows.length} dari ${body.rows.length} baris`);
+  const count = addText(toolbar, "div", "sql-result-filter-count", `${body.rows.length} dari ${body.rows.length} baris`);
   wrapper.append(table);
   container.append(wrapper);
   if (result.truncated) addText(container, "div", "sql-result-truncated", "Hasil dipotong: batas tampilan tercapai.");
@@ -801,22 +837,40 @@ function printDBResults(items, title) {
   const document = printWindow.document;
   document.title = `${title} - DBeaver Connection`;
   const style = document.createElement("style");
-  style.textContent = "@page { size: landscape; margin: 13mm; } * { box-sizing: border-box; } body { margin: 0; color: #17251d; font: 10pt/1.45 'Segoe UI', Arial, sans-serif; } .report-header { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; padding: 0 0 15px; border-bottom: 3px solid #27583b; } .report-mark { display: grid; flex: 0 0 42px; height: 42px; place-items: center; border: 1px solid #8ba997; border-radius: 10px; background: #edf4ef; color: #245c38; font: 700 13px Consolas, monospace; } .report-kicker { margin: 0 0 3px; color: #51735d; font: 700 8pt Consolas, monospace; letter-spacing: 1.2px; text-transform: uppercase; } .report-header h1 { margin: 0; color: #183b27; font-size: 19pt; line-height: 1.2; } .report-generated { margin: 4px 0 0; color: #66756b; font-size: 8pt; } .query-report { margin: 0 0 16px; padding: 12px 14px 14px; border: 1px solid #aebbb2; border-top: 3px solid #34774d; border-radius: 5px; break-inside: auto; } .query-report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; } .connection-title { color: #486653; font: 700 8pt Consolas, monospace; text-transform: uppercase; letter-spacing: .5px; } .query-title { margin: 2px 0 0; color: #183b27; font-size: 13pt; } .query-description { margin: 0 0 8px; padding: 7px 9px; border-left: 3px solid #8bb99a; background: #f2f7f3; color: #40564a; white-space: pre-wrap; } .query-summary { display: inline-block; margin: 0 0 9px; padding: 4px 8px; border: 1px solid #c4d4c9; border-radius: 4px; background: #f5f9f6; color: #355740; font: 8pt Consolas, monospace; } table { width: 100%; border: 1px solid #819187; border-collapse: collapse; table-layout: auto; } thead { display: table-header-group; } th, td { padding: 6px 8px; border: 1px solid #9aa79e; text-align: left; vertical-align: top; overflow-wrap: anywhere; } th { background: #244a33; color: #fff; font-size: 8.5pt; font-weight: 700; } td { color: #25362b; font-size: 8pt; } tbody tr:nth-child(even) td { background: #f0f5f1; } tbody tr:nth-child(odd) td { background: #fff; } .sql-result-filter-row, .sql-result-filter-count, .sql-result-export { display: none !important; } tbody tr[hidden] { display: none !important; } .no-table { color: #647268; font-style: italic; }";
+  style.textContent = "@page { size: landscape; margin: 13mm; } * { box-sizing: border-box; } body { margin: 0; color: #17251d; font: 10pt/1.45 'Segoe UI', Arial, sans-serif; } .report-header { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 0 0 8px; border-bottom: 2px solid #27583b; white-space: nowrap; } .report-mark { display: inline-grid; flex: 0 0 28px; height: 28px; place-items: center; border: 1px solid #8ba997; border-radius: 6px; background: #edf4ef; color: #245c38; font: 700 10px Consolas, monospace; } .report-header-copy { display: flex; align-items: baseline; gap: 12px; min-width: 0; } .report-kicker { margin: 0; color: #51735d; font: 700 7pt Consolas, monospace; letter-spacing: .5px; text-transform: uppercase; } .report-header h1 { margin: 0; color: #183b27; font-size: 13pt; line-height: 1.2; } .report-generated { margin: 0 0 0 auto; color: #66756b; font-size: 8pt; } .query-report { margin: 0 0 16px; padding: 12px 14px 14px; border: 1px solid #aebbb2; border-top: 3px solid #34774d; border-radius: 5px; break-inside: auto; } .query-report + .query-report { break-before: page; page-break-before: always; } .query-report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; } .connection-title { color: #486653; font: 700 8pt Consolas, monospace; text-transform: uppercase; letter-spacing: .5px; } .query-title { margin: 2px 0 0; color: #183b27; font-size: 13pt; } .query-description { margin: 0 0 8px; padding: 7px 9px; border-left: 3px solid #8bb99a; background: #f2f7f3; color: #40564a; white-space: pre-wrap; } .query-summary { display: inline-block; margin: 0 0 9px; padding: 4px 8px; border: 1px solid #c4d4c9; border-radius: 4px; background: #f5f9f6; color: #355740; font: 8pt Consolas, monospace; } table { width: 100%; border: 1px solid #819187; border-collapse: collapse; table-layout: auto; } thead { display: table-header-group; } th, td { padding: 6px 8px; border: 1px solid #76867b !important; text-align: left; vertical-align: top; overflow-wrap: anywhere; } th { background: #244a33 !important; color: #fff !important; font-size: 8.5pt; font-weight: 700; print-color-adjust: exact; -webkit-print-color-adjust: exact; } td { color: #25362b; font-size: 8pt; } tbody tr:nth-child(even) td { background: #f0f5f1 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; } tbody tr:nth-child(odd) td { background: #fff !important; } .row-number { width: 42px; text-align: center; font-variant-numeric: tabular-nums; } .sql-result-filter-row, .sql-result-filter-count, .sql-result-export { display: none !important; } tbody tr[hidden] { display: none !important; } .no-table { color: #647268; font-style: italic; }";
   document.head.append(style);
   const header = document.createElement("header");
   header.className = "report-header";
-  const mark = addText(header, "div", "report-mark", "DB");
-  mark.setAttribute("aria-hidden", "true");
+  Object.assign(header.style, {
+    display: "flex",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "16px",
+    width: "100%",
+    margin: "0 0 14px",
+    padding: "0 0 9px",
+    borderBottom: "2px solid #27583b",
+    whiteSpace: "nowrap",
+  });
   const headerCopy = document.createElement("div");
-  addText(headerCopy, "p", "report-kicker", "DBEAVER CONNECTION / ORACLE");
-  addText(headerCopy, "h1", "", title);
+  headerCopy.className = "report-header-copy";
+  Object.assign(headerCopy.style, { display: "flex", flexDirection: "row", alignItems: "baseline", gap: "12px", minWidth: "0", whiteSpace: "nowrap" });
+  const kicker = addText(headerCopy, "span", "report-kicker", "DBEAVER CONNECTION / ORACLE");
+  kicker.style.cssText = "margin:0;color:#51735d;font:700 7pt Consolas,monospace;letter-spacing:.5px;";
+  const reportTitle = addText(headerCopy, "span", "report-title", title);
+  reportTitle.style.cssText = "margin:0;color:#183b27;font:700 13pt/1.2 'Segoe UI',Arial,sans-serif;";
   const generatedAt = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date());
-  addText(headerCopy, "p", "report-generated", `Diekspor ${generatedAt} | ${items.length} hasil query`);
-  header.append(headerCopy);
+  const reportMetadata = addText(header, "span", "report-generated", `DIEKSPOR ${generatedAt}  Â·  ${items.length} QUERY`);
+  reportMetadata.style.cssText = "flex:0 0 auto;margin:0 0 0 auto;color:#66756b;font:700 8pt Consolas,monospace;white-space:nowrap;";
+  header.append(headerCopy, reportMetadata);
   document.body.append(header);
   for (const item of items) {
     const section = document.createElement("section");
     section.className = "query-report";
+    section.style.display = "block";
+    section.style.breakBefore = items.indexOf(item) === 0 ? "auto" : "page";
+    section.style.pageBreakBefore = items.indexOf(item) === 0 ? "auto" : "always";
     const reportHead = document.createElement("div");
     reportHead.className = "query-report-head";
     const headingCopy = document.createElement("div");
@@ -830,6 +884,37 @@ function printDBResults(items, title) {
     if (table) {
       table.querySelector(".sql-result-filter-row")?.remove();
       table.querySelectorAll("tbody tr[hidden]").forEach((row) => row.remove());
+      table.setAttribute("border", "1");
+      table.style.width = "100%";
+      table.style.border = "1px solid #52645a";
+      table.style.borderCollapse = "collapse";
+      const headRow = table.querySelector("thead tr");
+      const hasDataRows = table.querySelectorAll("tbody tr").length > 0;
+      if (headRow && hasDataRows && !headRow.querySelector(".row-number")) {
+        const numberHeading = document.createElement("th");
+        numberHeading.className = "row-number";
+        numberHeading.textContent = "No.";
+        headRow.prepend(numberHeading);
+      }
+      table.querySelectorAll("tbody tr").forEach((row, index) => {
+        let numberCell = row.querySelector(".row-number");
+        if (!numberCell) {
+          numberCell = document.createElement("td");
+          numberCell.className = "row-number";
+          row.prepend(numberCell);
+        }
+        numberCell.textContent = String(index + 1);
+      });
+      table.querySelectorAll("th, td").forEach((cell) => {
+        cell.style.border = "1px solid #52645a";
+        cell.style.padding = "6px 8px";
+        cell.style.verticalAlign = "top";
+      });
+      table.querySelectorAll("th").forEach((cell) => {
+        cell.style.backgroundColor = "#244a33";
+        cell.style.color = "#ffffff";
+        cell.style.fontWeight = "700";
+      });
       section.append(table);
     } else if (!item.summary) {
       addText(section, "p", "no-table", "Tidak ada data tabel untuk ditampilkan.");
