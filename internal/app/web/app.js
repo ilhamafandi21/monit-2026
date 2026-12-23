@@ -159,7 +159,7 @@ function renderConnections() {
     const edit = document.createElement("button");
     edit.type = "button";
     edit.className = "chip-icon-button";
-    edit.textContent = "✎";
+    edit.textContent = "âœŽ";
     edit.title = `Edit ${connection.label}`;
     edit.setAttribute("aria-label", edit.title);
     edit.setAttribute("aria-expanded", "false");
@@ -297,6 +297,11 @@ function cloneConnection(connection) {
 }
 
 async function loadConnections() {
+  if (!activeWorkspaceId) {
+    connections = [];
+    renderConnections();
+    return;
+  }
   try {
     const data = await request("/api/connections");
     connections = data.connections || [];
@@ -307,6 +312,14 @@ async function loadConnections() {
 }
 
 async function loadHistory(page = historyPage) {
+  if (!activeWorkspaceId) {
+    historyPage = 1;
+    historyTotal = 0;
+    renderHistory([]);
+    historyPagination.hidden = true;
+    historyPageLabel.textContent = "Buat workspace untuk mulai menyimpan riwayat";
+    return;
+  }
   try {
     const data = await request(`/api/history?page=${page}&limit=${historyPageSize}`);
     historyPage = data.page || 1;
@@ -406,7 +419,7 @@ testConnectionButton.addEventListener("click", async () => {
     port: Number(values.get("port")),
   };
   testConnectionButton.disabled = true;
-  testConnectionButton.textContent = "Testing…";
+  testConnectionButton.textContent = "Testingâ€¦";
   try {
     const result = await request("/api/test-connection", {
       method: "POST",
@@ -431,7 +444,7 @@ toggleAllButton.addEventListener("click", () => {
   const boxes = [...document.querySelectorAll(".connection-checkbox")];
   const shouldCheck = boxes.some((box) => !box.checked);
   boxes.forEach((box) => { box.checked = shouldCheck; });
-  toggleAllButton.innerHTML = shouldCheck ? "☐ Deselect all" : "☑ Select all";
+  toggleAllButton.innerHTML = shouldCheck ? "â˜ Deselect all" : "â˜‘ Select all";
 });
 
 runButton.addEventListener("click", async () => {
@@ -447,7 +460,7 @@ runButton.addEventListener("click", async () => {
 
   latestRunGeneration += 1;
   runButton.disabled = true;
-  runButton.innerHTML = '<span class="run-symbol">◌</span> Running';
+  runButton.innerHTML = '<span class="run-symbol">â—Œ</span> Running';
   resultsSection.hidden = false;
   resultsList.replaceChildren();
   resultsSummary.textContent = `${ids.length} server diproses`;
@@ -482,7 +495,7 @@ runButton.addEventListener("click", async () => {
     runControllers.delete(workspaceId);
     renderWorkspaceMenu();
     runButton.disabled = false;
-    runButton.innerHTML = '<span class="run-symbol">▶</span> Run';
+    runButton.innerHTML = '<span class="run-symbol">â–¶</span> Run';
   }
 });
 
@@ -520,7 +533,7 @@ deleteHistoryButton.addEventListener("click", async () => {
 async function loadWorkspaces() {
   const data = await request("/api/workspaces");
   workspaces = data.workspaces || [];
-  if (!workspaces.some((workspace) => workspace.id === activeWorkspaceId)) activeWorkspaceId = "default";
+  if (!workspaces.some((workspace) => workspace.id === activeWorkspaceId)) activeWorkspaceId = workspaces[0]?.id || "";
   localStorage.setItem("sshmonitor.workspace", activeWorkspaceId);
   renderWorkspaceMenu();
 }
@@ -557,18 +570,21 @@ function renderWorkspaceMenu() {
     remove.type = "button";
     remove.className = "workspace-delete";
     remove.textContent = "X";
-    remove.title = workspace.id === "default" ? "Default workspace tidak dapat dihapus" : `Hapus workspace ${workspace.title}`;
+    remove.title = `Hapus workspace ${workspace.title}`;
     remove.setAttribute("aria-label", remove.title);
-    remove.disabled = workspace.id === "default" || running;
+    remove.disabled = running;
     remove.addEventListener("click", () => deleteWorkspace(workspace));
     item.append(remove);
     workspaceList.append(item);
   }
   runAllButton.textContent = runAllActive ? "Cancel All" : "Run All";
   runAllButton.disabled = !runAllActive && workspaces.length === 0;
+  const hasActiveWorkspace = workspaces.some((workspace) => workspace.id === activeWorkspaceId);
+  runButton.disabled = !hasActiveWorkspace;
+  toggleCreateButton.disabled = !hasActiveWorkspace;
   runButton.innerHTML = runControllers.has(activeWorkspaceId)
-    ? '<span class="run-symbol">â—Œ</span> Cancel'
-    : '<span class="run-symbol">â–¶</span> Run';
+    ? '<span class="run-symbol">Ã¢â€”Å’</span> Cancel'
+    : '<span class="run-symbol">Ã¢â€“Â¶</span> Run';
 }
 
 async function renameWorkspace(workspace) {
@@ -593,8 +609,6 @@ async function deleteWorkspace(workspace) {
   try {
     await request(`/api/workspaces/${encodeURIComponent(workspace.id)}`, { method: "DELETE" });
     if (activeWorkspaceId === workspace.id) {
-      activeWorkspaceId = "default";
-      localStorage.setItem("sshmonitor.workspace", activeWorkspaceId);
       resultsSection.hidden = true;
     }
     await loadWorkspaces();
@@ -729,7 +743,7 @@ function renderResults(results, runAt) {
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "copy-output";
-    copy.textContent = "▣";
+    copy.textContent = "â–£";
     copy.title = "Salin output";
     copy.setAttribute("aria-label", "Salin output");
     actions.append(copy);
@@ -750,7 +764,7 @@ function renderResults(results, runAt) {
       addText(card, "div", "result-error", "Output dipotong karena melebihi batas ukuran.");
     }
     addText(card, "span", "result-checked-at", `Diperiksa: ${formatDateTime(result.checkedAt || latestRunAt)}`);
-    addText(card, "span", "result-time", `${result.check} · ${result.durationMs} ms`);
+    addText(card, "span", "result-time", `${result.check} Â· ${result.durationMs} ms`);
     copy.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(output.textContent);
@@ -804,7 +818,7 @@ function renderHistory(entries) {
     const name = document.createElement("div");
     name.className = "result-name";
     addText(name, "strong", "", entry.label);
-    addText(name, "span", "", `${entry.check} · ${entry.host}`);
+    addText(name, "span", "", `${entry.check} Â· ${entry.host}`);
     card.append(name);
 
     const output = document.createElement("div");
@@ -815,7 +829,7 @@ function renderHistory(entries) {
     card.append(output);
 
     const time = new Date(entry.createdAt);
-    addText(card, "span", "result-time", `${time.toLocaleString("id-ID")} · ${entry.durationMs} ms`);
+    addText(card, "span", "result-time", `${time.toLocaleString("id-ID")} Â· ${entry.durationMs} ms`);
     historyList.append(card);
   }
 }
@@ -902,7 +916,7 @@ function renderURLRows(container, entries) {
     addText(name, "span", `url-status ${entry.success ? "success" : "failure"}`, entry.error || status);
     card.append(name);
     const checkedAt = new Date(entry.checkedAt).toLocaleString("id-ID");
-    addText(card, "span", "result-time", `${checkedAt} · ${entry.durationMs} ms`);
+    addText(card, "span", "result-time", `${checkedAt} Â· ${entry.durationMs} ms`);
     container.append(card);
   }
 }
@@ -949,7 +963,7 @@ runURLCheckButton.addEventListener("click", async () => {
   }
   const controller = new AbortController();
   urlRunController = controller;
-  runURLCheckButton.textContent = "Running · Batalkan";
+  runURLCheckButton.textContent = "Running Â· Batalkan";
   runURLCheckButton.disabled = false;
   saveURLsButton.disabled = true;
   urlCheckedAt.textContent = "Pemeriksaan sedang berjalan...";
@@ -1030,7 +1044,8 @@ copyURLErrorsButton.addEventListener("click", () => {
       .replace(/\s+/g, " ")
       .trim();
     const shortError = summary.length > 180 ? `${summary.slice(0, 177)}...` : summary;
-    return `${result.url} — ${shortError}`;
+    return `${result.url} â€” ${shortError}`;
   });
   if (lines.length) copyURLText(lines.join("\n"), `${lines.length} URL gagal beserta error disalin.`);
 });
+
