@@ -39,7 +39,7 @@ docker compose up -d --build app
 - Use **Edit** on a workspace to change its title.
 - Workspace buttons wrap onto additional rows when they run out of horizontal space.
 - Each workspace has its own **Run** button. It runs every connection saved in that workspace; while it runs, the button changes to **Cancel**.
-- Use the **X** button on a workspace to delete it. Confirming deletes that workspace's connections and check history permanently. **Default workspace** cannot be deleted.
+- Use the **X** button on a workspace to delete it. Confirming deletes that workspace's connections and check history permanently. The default workspace can also be deleted.
 - **Run All** runs every workspace. It changes to **Cancel All** while the operation is active.
 - The **Run** button in the connection panel runs only the selected connections in the open workspace. It also changes to **Cancel** while running.
 - Run output shows the run date and time beside its heading and each server result. Use the refresh icon on an output card to run that server again and add a new history entry.
@@ -105,3 +105,4 @@ The default address is `http://127.0.0.1:8080`. Set `SSHMONITOR_ADDR` to overrid
 - `internal/sshcheck`: SSH validation and command execution
 - `internal/storage`: PostgreSQL persistence and schema migration
 - `Dockerfile`: multi-stage image build and non-root runtime
+
