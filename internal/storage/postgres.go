@@ -16,53 +16,89 @@ type Store struct {
 	db *sql.DB
 }
 
-type Workspace struct { ID string `json:"id"`; Title string `json:"title"` }
-
-func (s *Store) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
- rows, err := s.db.QueryContext(ctx, `SELECT id, title FROM workspaces ORDER BY created_at, id`)
- if err != nil { return nil, fmt.Errorf("query workspaces: %w", err) }; defer rows.Close()
- items := make([]Workspace, 0)
- for rows.Next() { var item Workspace; if err := rows.Scan(&item.ID, &item.Title); err != nil { return nil, err }; items = append(items, item) }
- return items, rows.Err()
+type Workspace struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
-func (s *Store) AddWorkspace(ctx context.Context, workspace Workspace) error {
- _, err := s.db.ExecContext(ctx, `INSERT INTO workspaces (id, title) VALUES ($1, $2)`, workspace.ID, workspace.Title)
- if err != nil { return fmt.Errorf("insert workspace: %w", err) }; return nil
+func (s *Store) ListWorkspaces(ctx context.Context, userID string) ([]Workspace, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, title FROM workspaces WHERE owner_user_id = $1 ORDER BY created_at, id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("query workspaces: %w", err)
+	}
+	defer rows.Close()
+	items := make([]Workspace, 0)
+	for rows.Next() {
+		var item Workspace
+		if err := rows.Scan(&item.ID, &item.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }
 
-func (s *Store) WorkspaceExists(ctx context.Context, id string) (bool, error) {
- var exists bool; err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = $1)`, id).Scan(&exists); return exists, err
+func (s *Store) AddWorkspace(ctx context.Context, userID string, workspace Workspace) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO workspaces (id, title, owner_user_id) VALUES ($1, $2, $3)`, workspace.ID, workspace.Title, userID)
+	if err != nil {
+		return fmt.Errorf("insert workspace: %w", err)
+	}
+	return nil
 }
 
-func (s *Store) RenameWorkspace(ctx context.Context, id, title string) (bool, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE workspaces SET title = $1 WHERE id = $2`, title, id)
-	if err != nil { return false, fmt.Errorf("rename workspace: %w", err) }
+func (s *Store) WorkspaceExists(ctx context.Context, userID, id string) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE owner_user_id = $1 AND id = $2)`, userID, id).Scan(&exists)
+	return exists, err
+}
+
+func (s *Store) RenameWorkspace(ctx context.Context, userID, id, title string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE workspaces SET title = $1 WHERE owner_user_id = $2 AND id = $3`, title, userID, id)
+	if err != nil {
+		return false, fmt.Errorf("rename workspace: %w", err)
+	}
 	updated, err := result.RowsAffected()
-	if err != nil { return false, fmt.Errorf("read renamed workspace count: %w", err) }
+	if err != nil {
+		return false, fmt.Errorf("read renamed workspace count: %w", err)
+	}
 	return updated != 0, nil
 }
 
-func (s *Store) DeleteWorkspace(ctx context.Context, id string) (bool, error) {
+func (s *Store) DeleteWorkspace(ctx context.Context, userID, id string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil { return false, fmt.Errorf("begin workspace deletion: %w", err) }
+	if err != nil {
+		return false, fmt.Errorf("begin workspace deletion: %w", err)
+	}
 	defer tx.Rollback()
+	var ownedID string
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE owner_user_id = $1 AND id = $2 FOR UPDATE`, userID, id).Scan(&ownedID); err != nil {
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		return false, fmt.Errorf("verify workspace ownership: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM check_history WHERE workspace_id = $1`, id); err != nil {
 		return false, fmt.Errorf("delete workspace history: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM connections WHERE workspace_id = $1`, id); err != nil {
 		return false, fmt.Errorf("delete workspace connections: %w", err)
 	}
-	result, err := tx.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, id)
-	if err != nil { return false, fmt.Errorf("delete workspace: %w", err) }
+	result, err := tx.ExecContext(ctx, `DELETE FROM workspaces WHERE owner_user_id = $1 AND id = $2`, userID, id)
+	if err != nil {
+		return false, fmt.Errorf("delete workspace: %w", err)
+	}
 	deleted, err := result.RowsAffected()
-	if err != nil { return false, fmt.Errorf("read deleted workspace count: %w", err) }
-	if err := tx.Commit(); err != nil { return false, fmt.Errorf("commit workspace deletion: %w", err) }
+	if err != nil {
+		return false, fmt.Errorf("read deleted workspace count: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit workspace deletion: %w", err)
+	}
 	return deleted != 0, nil
 }
 
 type HistoryEntry struct {
-	WorkspaceID string `json:"workspaceId,omitempty"`
+	WorkspaceID  string    `json:"workspaceId,omitempty"`
 	ID           int64     `json:"id"`
 	RunID        string    `json:"runId"`
 	ConnectionID string    `json:"connectionId,omitempty"`
@@ -201,9 +237,13 @@ func (s *Store) UpdateConnection(ctx context.Context, workspaceID string, connec
 		WHERE workspace_id = $7 AND id = $8
 	`, connection.Label, connection.Username, connection.Port, connection.Command,
 		updatePassword, encryptedPassword, workspaceID, connection.ID)
-	if err != nil { return false, fmt.Errorf("update connection: %w", err) }
+	if err != nil {
+		return false, fmt.Errorf("update connection: %w", err)
+	}
 	updated, err := result.RowsAffected()
-	if err != nil { return false, fmt.Errorf("read updated connection count: %w", err) }
+	if err != nil {
+		return false, fmt.Errorf("read updated connection count: %w", err)
+	}
 	return updated != 0, nil
 }
 
@@ -261,8 +301,12 @@ func (s *Store) CountHistory(ctx context.Context, workspaceID string) (int, erro
 }
 
 func (s *Store) ListHistory(ctx context.Context, workspaceID string, limit, offset int) ([]HistoryEntry, error) {
-	if limit < 1 || limit > 100 { limit = 15 }
-	if offset < 0 { offset = 0 }
+	if limit < 1 || limit > 100 {
+		limit = 15
+	}
+	if offset < 0 {
+		offset = 0
+	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, workspace_id, run_id, COALESCE(connection_id, ''), label, host, check_name,
 		       output, error, success, truncated, duration_ms, created_at
@@ -310,9 +354,13 @@ func (s *Store) DeleteHistory(ctx context.Context, workspaceID, period string) (
 		return 0, fmt.Errorf("invalid history deletion period")
 	}
 	result, err := s.db.ExecContext(ctx, query, workspaceID)
-	if err != nil { return 0, fmt.Errorf("delete check history: %w", err) }
+	if err != nil {
+		return 0, fmt.Errorf("delete check history: %w", err)
+	}
 	deleted, err := result.RowsAffected()
-	if err != nil { return 0, fmt.Errorf("read deleted history count: %w", err) }
+	if err != nil {
+		return 0, fmt.Errorf("read deleted history count: %w", err)
+	}
 	return deleted, nil
 }
 
@@ -379,9 +427,9 @@ func (s *Store) migrate(ctx context.Context) error {
 		`ALTER TABLE check_history ALTER COLUMN workspace_id SET NOT NULL`,
 		`ALTER TABLE check_history ALTER COLUMN workspace_id SET DEFAULT 'default'`,
 		`DO $$ BEGIN ALTER TABLE check_history ADD CONSTRAINT check_history_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
-        `ALTER TABLE connections ALTER COLUMN command TYPE TEXT`,
-        `ALTER TABLE check_history ALTER COLUMN check_name TYPE TEXT`,
-        `ALTER TABLE check_history DROP CONSTRAINT IF EXISTS check_history_check_name_check`,
+		`ALTER TABLE connections ALTER COLUMN command TYPE TEXT`,
+		`ALTER TABLE check_history ALTER COLUMN check_name TYPE TEXT`,
+		`ALTER TABLE check_history DROP CONSTRAINT IF EXISTS check_history_check_name_check`,
 		`CREATE INDEX IF NOT EXISTS check_history_created_at_idx ON check_history (created_at DESC, id DESC)`,
 		`CREATE INDEX IF NOT EXISTS check_history_workspace_created_idx ON check_history (workspace_id, created_at DESC, id DESC)`,
 		`CREATE INDEX IF NOT EXISTS check_history_run_id_idx ON check_history (run_id)`,
@@ -400,6 +448,34 @@ func (s *Store) migrate(ctx context.Context) error {
 			checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
 		`CREATE INDEX IF NOT EXISTS url_check_history_checked_at_idx ON url_check_history (checked_at DESC, id DESC)`,
+		`CREATE TABLE IF NOT EXISTS app_users (
+			id TEXT PRIMARY KEY,
+			username VARCHAR(64) NOT NULL,
+			password_salt BYTEA NOT NULL,
+			password_hash BYTEA NOT NULL,
+			is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS app_users_username_lower_idx ON app_users (LOWER(username))`,
+		`CREATE TABLE IF NOT EXISTS user_module_grants (
+			user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+			module_key VARCHAR(64) NOT NULL CHECK (module_key IN ('monitoring-ssh', 'url-checker', 'dbeaver-connection')),
+			PRIMARY KEY (user_id, module_key)
+		)`,
+		`CREATE TABLE IF NOT EXISTS auth_sessions (
+			token_hash BYTEA PRIMARY KEY,
+			user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			expires_at TIMESTAMPTZ NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS auth_sessions_expires_at_idx ON auth_sessions (expires_at)`,
+		`ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES app_users(id)`,
+		`ALTER TABLE url_checker_urls ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES app_users(id)`,
+		`ALTER TABLE url_check_history ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES app_users(id)`,
+		`CREATE INDEX IF NOT EXISTS workspaces_owner_idx ON workspaces (owner_user_id, created_at)`,
+		`CREATE INDEX IF NOT EXISTS url_checker_urls_owner_order_idx ON url_checker_urls (owner_user_id, position, id)`,
+		`CREATE INDEX IF NOT EXISTS url_check_history_owner_checked_at_idx ON url_check_history (owner_user_id, checked_at DESC, id DESC)`,
 		`CREATE TABLE IF NOT EXISTS db_connections (
 			id TEXT PRIMARY KEY,
 			name VARCHAR(80) NOT NULL,
@@ -412,6 +488,8 @@ func (s *Store) migrate(ctx context.Context) error {
 			password_encrypted BYTEA NOT NULL,
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
+		`ALTER TABLE db_connections ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES app_users(id)`,
+		`CREATE INDEX IF NOT EXISTS db_connections_owner_created_idx ON db_connections (owner_user_id, created_at, id)`,
 		`CREATE TABLE IF NOT EXISTS db_connection_queries (
 			id BIGSERIAL PRIMARY KEY,
 			connection_id TEXT NOT NULL REFERENCES db_connections(id) ON DELETE CASCADE,
