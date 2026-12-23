@@ -416,10 +416,12 @@ func (s *Store) migrate(ctx context.Context) error {
 			id BIGSERIAL PRIMARY KEY,
 			connection_id TEXT NOT NULL REFERENCES db_connections(id) ON DELETE CASCADE,
 			name VARCHAR(80) NOT NULL,
+			description TEXT NOT NULL DEFAULT '',
 			sql_text TEXT NOT NULL DEFAULT '',
 			position INTEGER NOT NULL DEFAULT 0,
 			UNIQUE (connection_id, name)
 		)`,
+		`ALTER TABLE db_connection_queries ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''`,
 		`CREATE INDEX IF NOT EXISTS db_connection_queries_order_idx ON db_connection_queries (connection_id, position, id)`,
 		`INSERT INTO db_connection_queries (connection_id, name, sql_text, position)
 			SELECT c.id, 'Query 1', c.sql_text, 0 FROM db_connections c
