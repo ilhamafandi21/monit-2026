@@ -14,13 +14,14 @@
         <span class="brand-mark" aria-hidden="true">&gt;_</span>
         <span>ssh<span class="brand-light">monitor</span></span>
       </a>
-      <span class="local-pill"><span class="pulse"></span> LOCAL SESSION</span>
+      <div class="auth-toolbar"><span id="current-user-name" class="local-pill"><span class="pulse"></span> Akun</span><button id="logout-button" class="button button-muted" type="button">Keluar</button></div>
     </header>
 
     <nav class="module-menu" aria-label="Modul aplikasi">
       <button class="module-tab active" type="button" data-module="ssh-module" aria-pressed="true">Monitoring SSH</button>
       <button class="module-tab" type="button" data-module="url-checker-module" aria-pressed="false">URL Checker</button>
       <button class="module-tab" type="button" data-module="db-console-module" aria-pressed="false">DBeaver Connection</button>
+      <button class="module-tab" type="button" data-module="admin-module" data-admin-only hidden>Manajemen User</button>
     </nav>
 
     <div id="ssh-module">
@@ -209,11 +210,29 @@
       <div id="db-connection-empty" class="history-empty">Belum ada koneksi Oracle. Tambahkan koneksi Oracle untuk mulai menjalankan query.</div>
     </section>
 
+    <section id="admin-module" class="admin-module" hidden>
+      <div class="section-heading"><div><p class="eyebrow">AKSES</p><h2>Manajemen User</h2></div><button id="add-user-button" class="button button-primary" type="button">+ Tambah user</button></div>
+      <form id="admin-user-form" class="panel admin-user-form" hidden>
+        <input name="id" type="hidden">
+        <label>Username<input name="username" minlength="3" maxlength="64" autocomplete="off" required></label>
+        <label>Password<input name="password" type="password" maxlength="5" autocomplete="new-password"><span class="admin-form-hint">Maksimal 5 karakter. Saat edit, kosongkan untuk mempertahankan password.</span></label>
+        <label class="admin-check"><input name="isAdmin" type="checkbox"> Administrator (akses semua modul dan pengelolaan user)</label>
+        <fieldset class="module-grants"><legend>Hak akses modul</legend>
+          <label><input name="modules" type="checkbox" value="monitoring-ssh"> Monitoring SSH</label>
+          <label><input name="modules" type="checkbox" value="url-checker"> URL Checker</label>
+          <label><input name="modules" type="checkbox" value="dbeaver-connection"> DBeaver Connection</label>
+        </fieldset>
+        <div class="admin-form-actions"><button id="cancel-user-button" class="button button-muted" type="button">Batal</button><button class="button button-primary" type="submit">Simpan user</button></div>
+      </form>
+      <div id="admin-user-list" class="admin-user-list"></div>
+    </section>
+
     <footer class="footer"><span>SSH MONITOR <span class="footer-separator">/</span> LOCAL &amp; LIGHTWEIGHT</span><span>Host key diverifikasi oleh OpenSSH</span></footer>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </main>
   <script src="/static/app.js" defer></script>
   <script src="/static/db_console.js" defer></script>
+  <script src="/static/admin.js" defer></script>
 </body>
 </html>
 
