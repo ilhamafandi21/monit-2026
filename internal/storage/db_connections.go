@@ -19,10 +19,11 @@ type DBConnection struct {
 }
 
 type DBQuery struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Query    string `json:"query"`
-	Position int    `json:"position"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Query       string `json:"query"`
+	Position    int    `json:"position"`
 }
 
 func (s *Store) ListDBConnections(ctx context.Context) ([]DBConnection, error) {
@@ -97,9 +98,9 @@ func (s *Store) CreateDBConnection(ctx context.Context, connection DBConnection,
 	}
 	var initialQuery DBQuery
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO db_connection_queries (connection_id, name, sql_text, position)
-		VALUES ($1, $2, $3, 0) RETURNING id, name, sql_text, position
-	`, connection.ID, initial.Name, initial.Query).Scan(&initialQuery.ID, &initialQuery.Name, &initialQuery.Query, &initialQuery.Position)
+		INSERT INTO db_connection_queries (connection_id, name, description, sql_text, position)
+		VALUES ($1, $2, $3, $4, 0) RETURNING id, name, description, sql_text, position
+	`, connection.ID, initial.Name, initial.Description, initial.Query).Scan(&initialQuery.ID, &initialQuery.Name, &initialQuery.Description, &initialQuery.Query, &initialQuery.Position)
 	if err != nil {
 		return DBQuery{}, fmt.Errorf("create initial SQL query: %w", err)
 	}
@@ -163,7 +164,7 @@ type dbQueryWithConnection struct {
 
 func (s *Store) listAllDBQueries(ctx context.Context) ([]dbQueryWithConnection, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, connection_id, name, sql_text, position
+		SELECT id, connection_id, name, description, sql_text, position
 		FROM db_connection_queries ORDER BY connection_id, position, id
 	`)
 	if err != nil {
@@ -173,7 +174,7 @@ func (s *Store) listAllDBQueries(ctx context.Context) ([]dbQueryWithConnection, 
 	queries := make([]dbQueryWithConnection, 0)
 	for rows.Next() {
 		var query dbQueryWithConnection
-		if err := rows.Scan(&query.ID, &query.ConnectionID, &query.Name, &query.Query, &query.Position); err != nil {
+		if err := rows.Scan(&query.ID, &query.ConnectionID, &query.Name, &query.Description, &query.Query, &query.Position); err != nil {
 			return nil, fmt.Errorf("read saved SQL query: %w", err)
 		}
 		queries = append(queries, query)
@@ -186,7 +187,7 @@ func (s *Store) listAllDBQueries(ctx context.Context) ([]dbQueryWithConnection, 
 
 func (s *Store) ListDBConnectionQueries(ctx context.Context, connectionID string) ([]DBQuery, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, sql_text, position FROM db_connection_queries
+		SELECT id, name, description, sql_text, position FROM db_connection_queries
 		WHERE connection_id = $1 ORDER BY position, id
 	`, connectionID)
 	if err != nil {
@@ -196,7 +197,7 @@ func (s *Store) ListDBConnectionQueries(ctx context.Context, connectionID string
 	queries := make([]DBQuery, 0)
 	for rows.Next() {
 		var query DBQuery
-		if err := rows.Scan(&query.ID, &query.Name, &query.Query, &query.Position); err != nil {
+		if err := rows.Scan(&query.ID, &query.Name, &query.Description, &query.Query, &query.Position); err != nil {
 			return nil, fmt.Errorf("read connection SQL query: %w", err)
 		}
 		queries = append(queries, query)
@@ -210,10 +211,10 @@ func (s *Store) ListDBConnectionQueries(ctx context.Context, connectionID string
 func (s *Store) CreateDBQuery(ctx context.Context, connectionID string, query DBQuery) (DBQuery, error) {
 	var created DBQuery
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO db_connection_queries (connection_id, name, sql_text, position)
-		VALUES ($1, $2, $3, (SELECT COALESCE(MAX(position), -1) + 1 FROM db_connection_queries WHERE connection_id = $1))
-		RETURNING id, name, sql_text, position
-	`, connectionID, query.Name, query.Query).Scan(&created.ID, &created.Name, &created.Query, &created.Position)
+		INSERT INTO db_connection_queries (connection_id, name, description, sql_text, position)
+		VALUES ($1, $2, $3, $4, (SELECT COALESCE(MAX(position), -1) + 1 FROM db_connection_queries WHERE connection_id = $1))
+		RETURNING id, name, description, sql_text, position
+	`, connectionID, query.Name, query.Description, query.Query).Scan(&created.ID, &created.Name, &created.Description, &created.Query, &created.Position)
 	if err != nil {
 		return DBQuery{}, fmt.Errorf("create SQL query: %w", err)
 	}
@@ -223,9 +224,9 @@ func (s *Store) CreateDBQuery(ctx context.Context, connectionID string, query DB
 func (s *Store) GetDBQuery(ctx context.Context, connectionID string, id int64) (DBQuery, bool, error) {
 	var query DBQuery
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, name, sql_text, position FROM db_connection_queries
+		SELECT id, name, description, sql_text, position FROM db_connection_queries
 		WHERE connection_id = $1 AND id = $2
-	`, connectionID, id).Scan(&query.ID, &query.Name, &query.Query, &query.Position)
+	`, connectionID, id).Scan(&query.ID, &query.Name, &query.Description, &query.Query, &query.Position)
 	if err == sql.ErrNoRows {
 		return DBQuery{}, false, nil
 	}
@@ -237,9 +238,9 @@ func (s *Store) GetDBQuery(ctx context.Context, connectionID string, id int64) (
 
 func (s *Store) UpdateDBQuery(ctx context.Context, connectionID string, query DBQuery) (bool, error) {
 	result, err := s.db.ExecContext(ctx, `
-		UPDATE db_connection_queries SET name = $1, sql_text = $2
-		WHERE connection_id = $3 AND id = $4
-	`, query.Name, query.Query, connectionID, query.ID)
+		UPDATE db_connection_queries SET name = $1, description = $2, sql_text = $3
+		WHERE connection_id = $4 AND id = $5
+	`, query.Name, query.Description, query.Query, connectionID, query.ID)
 	if err != nil {
 		return false, fmt.Errorf("update SQL query: %w", err)
 	}
@@ -279,3 +280,4 @@ func (s *Store) DeleteDBQuery(ctx context.Context, connectionID string, id int64
 	}
 	return deletedCount > 0, false, nil
 }
+
