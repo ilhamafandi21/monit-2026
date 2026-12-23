@@ -111,12 +111,14 @@ button { cursor: pointer; }
 .sql-query-list { display: grid; gap: 8px; }
 .sql-query-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .sql-query-tab-item { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px; border: 1px solid #293730; border-radius: 8px; background: #101715; }
+.sql-query-checkbox { width: 14px; height: 14px; margin: 0 3px 0 5px; accent-color: #82c894; cursor: pointer; }
 .sql-query-tab { min-height: 30px; max-width: 220px; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #aebbb2; text-align: left; font-size: 11px; }
 .sql-query-tab[aria-selected="true"] { border-color: #55725c; background: #19251e; color: var(--green); }
 .sql-query-tab-item .button { min-height: 28px; padding: 0 8px; font-size: 10px; }
 .sql-query-panel { min-width: 0; padding: 12px; border: 1px solid #293730; border-radius: 9px; background: #101715; }
 .sql-query-panel .sql-editor-label { margin-top: 10px; }
 .sql-query-panel .sql-editor-label:first-child { margin-top: 0; }
+.sql-query-tab-edit { min-width: 40px; }
 .sql-query-name { display: block; width: min(100%, 420px); height: 34px; margin-top: 7px; padding: 0 10px; outline: 0; border: 1px solid #303c37; border-radius: 7px; background: #111816; color: #e2ebe5; font-size: 11px; }
 .sql-query-name:focus { border-color: #739c7f; box-shadow: 0 0 0 2px rgba(111, 172, 127, .12); }
 .sql-add-query { justify-self: end; margin-top: 10px; }
