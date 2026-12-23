@@ -28,6 +28,8 @@ services:
       DB_USER: sshmonitor
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       DB_SSLMODE: disable
+      ADMIN_INITIAL_USERNAME: ${ADMIN_INITIAL_USERNAME:-admin}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:-}
       SSH_PASSWORD_KEY_FILE: /data/ssh-password.key
       SSHMONITOR_ADDR: 0.0.0.0:8080
     ports:
@@ -42,3 +44,4 @@ services:
 volumes:
   app_data:
   postgres_data:
+
