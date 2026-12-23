@@ -12,6 +12,7 @@ const runAllDBButton = document.querySelector("#db-run-all");
 const runCheckedQueriesButton = document.querySelector("#db-run-checked-queries");
 let dbConnections = [];
 let clonedQueries = [];
+let dbResultFilterSequence = 0;
 const selectedDBConnections = new Set();
 const selectedDBQueries = new Map();
 let dbConnectionsRunning = false;
@@ -687,9 +688,19 @@ function renderDBResult(container, result, durationMS) {
   result.columns.forEach((column, index) => {
     const cell = document.createElement("th");
     const input = document.createElement("input");
+    const list = document.createElement("datalist");
+    const listID = `db-result-filter-${++dbResultFilterSequence}`;
+    list.id = listID;
+    const values = [...new Set((result.rows || []).map((row) => row[index] ?? ""))];
+    for (const value of values) {
+      const option = document.createElement("option");
+      option.value = value;
+      list.append(option);
+    }
     input.type = "search";
     input.className = "sql-result-filter";
     input.placeholder = `Filter ${column}`;
+    input.setAttribute("list", listID);
     input.setAttribute("aria-label", `Filter kolom ${column}`);
     input.addEventListener("input", () => {
       filters[index] = input.value.trim().toLocaleLowerCase();
@@ -702,6 +713,7 @@ function renderDBResult(container, result, durationMS) {
       count.textContent = `${visible} dari ${body.rows.length} baris`;
     });
     cell.append(input);
+    cell.append(list);
     filterRow.append(cell);
   });
   head.append(filterRow);
@@ -740,7 +752,10 @@ function exportDBResultPDF(container) {
   document.head.append(style);
   const table = container.querySelector(".sql-result-table")?.cloneNode(true);
   document.body.append(heading, summary);
-  if (table) document.body.append(table);
+  if (table) {
+    table.querySelector(".sql-result-filter-row")?.remove();
+    document.body.append(table);
+  }
   printWindow.addEventListener("afterprint", () => printWindow.close(), { once: true });
   document.close();
   printWindow.focus();
