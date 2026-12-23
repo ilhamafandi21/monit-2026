@@ -28,6 +28,9 @@ const moduleTabs = [...document.querySelectorAll(".module-tab")];
 const sshModule = document.querySelector("#ssh-module");
 const urlCheckerModule = document.querySelector("#url-checker-module");
 const dbConsoleModule = document.querySelector("#db-console-module");
+const adminModule = document.querySelector("#admin-module");
+const currentUserLabel = document.querySelector("#current-user-name");
+const logoutButton = document.querySelector("#logout-button");
 const urlList = document.querySelector("#url-list");
 const loadURLsButton = document.querySelector("#load-urls");
 const saveURLsButton = document.querySelector("#save-urls");
@@ -49,6 +52,7 @@ const copyAllURLsButton = document.querySelector("#copy-all-urls");
 let connections = [];
 let toastTimer;
 let activeWorkspaceId = localStorage.getItem("sshmonitor.workspace") || "default";
+let workspaceStorageKey = "sshmonitor.workspace";
 let workspaces = [];
 const runControllers = new Map();
 let runAllActive = false;
@@ -60,6 +64,7 @@ let latestResults = [];
 let latestRunAt = null;
 let latestRunWorkspaceId = null;
 let latestRunGeneration = 0;
+window.currentUser = null;
 
 async function request(path, options = {}) {
   const { workspaceId = activeWorkspaceId, ...fetchOptions } = options;
@@ -67,6 +72,10 @@ async function request(path, options = {}) {
     ...fetchOptions,
     headers: { "Content-Type": "application/json", ...fetchOptions.headers, "X-Workspace-ID": workspaceId },
   });
+  if (response.status === 401 && window.location.pathname === "/") {
+    window.location.assign("/");
+    throw new Error("Sesi berakhir. Silakan login kembali.");
+  }
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
     try {
@@ -534,7 +543,7 @@ async function loadWorkspaces() {
   const data = await request("/api/workspaces");
   workspaces = data.workspaces || [];
   if (!workspaces.some((workspace) => workspace.id === activeWorkspaceId)) activeWorkspaceId = workspaces[0]?.id || "";
-  localStorage.setItem("sshmonitor.workspace", activeWorkspaceId);
+  localStorage.setItem(workspaceStorageKey, activeWorkspaceId);
   renderWorkspaceMenu();
 }
 
@@ -622,7 +631,7 @@ async function deleteWorkspace(workspace) {
 function selectWorkspace(id) {
   if (activeWorkspaceId === id) return;
   activeWorkspaceId = id;
-  localStorage.setItem("sshmonitor.workspace", activeWorkspaceId);
+  localStorage.setItem(workspaceStorageKey, activeWorkspaceId);
   renderWorkspaceMenu();
   resultsSection.hidden = true;
   loadConnections();
@@ -706,7 +715,7 @@ createWorkspaceButton.addEventListener("click", async () => {
   try {
     const workspace = await request("/api/workspaces", { method: "POST", body: JSON.stringify({ title }) });
     activeWorkspaceId = workspace.id;
-    localStorage.setItem("sshmonitor.workspace", activeWorkspaceId);
+    localStorage.setItem(workspaceStorageKey, activeWorkspaceId);
     await loadWorkspaces();
     await Promise.all([loadConnections(), loadHistory(1)]);
     resultsSection.hidden = true;
@@ -834,8 +843,6 @@ function renderHistory(entries) {
   }
 }
 
-loadWorkspaces().then(() => Promise.all([loadConnections(), loadHistory()])).catch((error) => notify(error.message));
-
 let urlRunController = null;
 let latestURLResults = [];
 let urlHistoryPage = 1;
@@ -844,8 +851,9 @@ const urlHistoryPageSize = 15;
 
 moduleTabs.forEach((tab) => {
   tab.addEventListener("click", () => {
+    if (tab.hidden) return;
     const activeModule = tab.dataset.module;
-    [sshModule, urlCheckerModule, dbConsoleModule].forEach((section) => {
+    [sshModule, urlCheckerModule, dbConsoleModule, adminModule].forEach((section) => {
       section.hidden = section.id !== activeModule;
     });
     moduleTabs.forEach((item) => {
@@ -855,8 +863,49 @@ moduleTabs.forEach((tab) => {
     });
     if (activeModule === "url-checker-module") loadURLChecker();
     if (activeModule === "db-console-module") loadDBConnections();
+    if (activeModule === "admin-module") loadAdminUsers();
   });
 });
+
+logoutButton.addEventListener("click", async () => {
+  logoutButton.disabled = true;
+  try {
+    await request("/api/auth/logout", { method: "POST" });
+  } catch {}
+  window.location.assign("/");
+});
+
+async function initializeAuthenticatedApp() {
+  try {
+    const user = await request("/api/auth/me");
+    window.currentUser = user;
+    workspaceStorageKey = `sshmonitor.workspace.${user.id}`;
+    const savedWorkspace = localStorage.getItem(workspaceStorageKey);
+    const legacyWorkspace = user.isAdmin ? localStorage.getItem("sshmonitor.workspace") : "";
+    activeWorkspaceId = savedWorkspace || legacyWorkspace || "default";
+    currentUserLabel.textContent = `${user.username}${user.isAdmin ? " Â· Administrator" : ""}`;
+    const moduleGrantByID = {
+      "ssh-module": "monitoring-ssh",
+      "url-checker-module": "url-checker",
+      "db-console-module": "dbeaver-connection",
+    };
+    for (const tab of moduleTabs) {
+      if (tab.hasAttribute("data-admin-only")) tab.hidden = !user.isAdmin;
+      else tab.hidden = !user.isAdmin && !(user.modules || []).includes(moduleGrantByID[tab.dataset.module]);
+    }
+    const firstTab = moduleTabs.find((tab) => !tab.hidden);
+    if (!firstTab) return;
+    firstTab.click();
+    if (firstTab.dataset.module === "ssh-module") {
+      await loadWorkspaces();
+      await Promise.all([loadConnections(), loadHistory()]);
+    }
+  } catch (error) {
+    notify(error.message);
+  }
+}
+
+initializeAuthenticatedApp();
 
 function enteredURLs() {
   return urlList.value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
