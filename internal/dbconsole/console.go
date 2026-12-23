@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	mysql "github.com/go-sql-driver/mysql"
 	_ "github.com/sijms/go-ora/v2"
 
 	"sshmonitor/internal/storage"
@@ -103,7 +102,7 @@ func Run(ctx context.Context, connection storage.DBConnection, password, query s
 		for index, value := range values {
 			row[index] = formatCell(value)
 			if len(row[index]) > maxCellBytes {
-				row[index] = row[index][:maxCellBytes] + "…"
+				row[index] = row[index][:maxCellBytes] + "â€¦"
 				result.Truncated = true
 			}
 			usedBytes += len(row[index])
@@ -123,31 +122,6 @@ func Run(ctx context.Context, connection storage.DBConnection, password, query s
 func open(connection storage.DBConnection, password string) (*sql.DB, error) {
 	var driver, dataSource string
 	switch connection.Type {
-	case "postgresql":
-		driver = "postgres"
-		endpoint := &url.URL{
-			Scheme: "postgres",
-			User:   url.UserPassword(connection.Username, password),
-			Host:   net.JoinHostPort(connection.Host, fmt.Sprint(connection.Port)),
-			Path:   connection.Database,
-		}
-		query := endpoint.Query()
-		query.Set("sslmode", "prefer")
-		endpoint.RawQuery = query.Encode()
-		dataSource = endpoint.String()
-	case "mysql":
-		configuration := mysql.NewConfig()
-		configuration.User = connection.Username
-		configuration.Passwd = password
-		configuration.Net = "tcp"
-		configuration.Addr = net.JoinHostPort(connection.Host, fmt.Sprint(connection.Port))
-		configuration.DBName = connection.Database
-		configuration.Timeout = connectionTimeout
-		configuration.ReadTimeout = queryTimeout
-		configuration.WriteTimeout = queryTimeout
-		configuration.ParseTime = true
-		driver = "mysql"
-		dataSource = configuration.FormatDSN()
 	case "oracle":
 		driver = "oracle"
 		endpoint := &url.URL{
@@ -213,3 +187,4 @@ func formatCell(value interface{}) string {
 		return fmt.Sprint(typed)
 	}
 }
+
