@@ -18,6 +18,8 @@ A lightweight Go web app for organizing SSH servers into workspaces and running 
 
 2. Set a strong `POSTGRES_PASSWORD` and set `SSH_DIR` to the directory containing your `known_hosts` file. Keep `.env` private; it is excluded from Git.
 
+   On first launch, the app adds an administrator to the existing PostgreSQL database without deleting existing tables or data. Set `ADMIN_INITIAL_USERNAME` and `ADMIN_INITIAL_PASSWORD` in `.env` to choose the first login. If no initial password is set, the app generates a five-character password and prints it once in the app logs (`docker compose logs app`). Passwords are limited to five characters and have no complexity requirements.
+
 3. Start the app and database:
 
    ```powershell
@@ -25,6 +27,10 @@ A lightweight Go web app for organizing SSH servers into workspaces and running 
    ```
 
 4. Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
+
+Sign in with the initial administrator account. Administrators can create users, assign Monitoring SSH, URL Checker, and DBeaver Connection access, and manage administrator accounts. User passwords are stored as salted PBKDF2 hashes. Login sessions use an HTTP-only cookie and expire after 12 hours.
+
+Each user's workspaces, SSH connections and history, saved URL list and history, and Oracle connections and queries are isolated by owner. Existing module configuration is assigned to the first administrator during the additive migration. Administrators can edit a user's password in **Manajemen User**; newly set passwords may contain any characters and are limited to five characters.
 
 The app listens on host loopback only. To use a different local port, set `APP_PORT` in `.env`. Rebuild after changing the application source:
 
