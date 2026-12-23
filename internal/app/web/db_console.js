@@ -41,6 +41,7 @@ function renderDBConnections() {
   updateDBSelectionControls();
 
   for (const connection of dbConnections) {
+    const oracleConnection = connection.type === "oracle";
     const card = document.createElement("article");
     card.className = "db-connection-card";
     card.dataset.connectionId = connection.id;
@@ -66,14 +67,18 @@ function renderDBConnections() {
     const connectionActions = document.createElement("div");
     connectionActions.className = "db-connection-actions";
     const run = createDBButton("Run", "button button-primary db-card-run");
+    run.dataset.requiresOracle = String(!oracleConnection);
+    run.title = oracleConnection ? "Jalankan semua query Oracle" : "Modul ini hanya mendukung Oracle";
     run.addEventListener("click", () => runDBConnectionBatch([connection], run));
     connectionActions.append(run);
     const edit = createDBButton("\u270e", "db-icon-button");
+    edit.dataset.requiresOracle = String(!oracleConnection);
     edit.title = "Edit koneksi";
     edit.setAttribute("aria-label", `Edit ${connection.name}`);
     edit.addEventListener("click", () => editDBConnection(connection));
     connectionActions.append(edit);
     const clone = createDBButton("\u29c9", "db-icon-button");
+    clone.dataset.requiresOracle = String(!oracleConnection);
     clone.title = "Clone koneksi";
     clone.setAttribute("aria-label", `Clone ${connection.name}`);
     clone.addEventListener("click", () => cloneDBConnection(connection));
@@ -87,6 +92,7 @@ function renderDBConnections() {
     card.append(header);
     const runOutput = document.createElement("div");
     runOutput.className = "db-connection-run-output";
+    if (!oracleConnection) addText(runOutput, "div", "db-connection-run-line failure", "Koneksi tersimpan ini bukan Oracle dan tidak dapat dijalankan oleh modul ini. Hapus koneksi lama atau tambahkan koneksi Oracle.");
     card.append(runOutput);
 
     const queryDetails = document.createElement("div");
@@ -120,7 +126,7 @@ function updateDBSelectionControls() {
   selectAllDBConnections.indeterminate = selectedCount > 0 && selectedCount < dbConnections.length;
   runSelectedDBButton.disabled = selectedCount === 0 || dbConnectionsRunning;
   runAllDBButton.disabled = dbConnections.length === 0 || dbConnectionsRunning;
-  const selectedQueryCount = dbConnections.reduce((count, connection) => count + (connection.queries || []).filter((query) => selectedDBQueries.get(dbQueryKey(connection, query)) === true).length, 0);
+  const selectedQueryCount = dbConnections.filter((connection) => connection.type === "oracle").reduce((count, connection) => count + (connection.queries || []).filter((query) => selectedDBQueries.get(dbQueryKey(connection, query)) === true).length, 0);
   runCheckedQueriesButton.disabled = selectedQueryCount === 0 || dbConnectionsRunning;
   runCheckedQueriesButton.textContent = `Run query terpilih (${selectedQueryCount})`;
 }
@@ -132,7 +138,9 @@ function dbQueryKey(connection, query) {
 function setDBControlsDisabled(disabled) {
   dbConnectionsRunning = disabled;
   selectAllDBConnections.disabled = disabled || dbConnections.length === 0;
-  for (const button of dbConnectionList.querySelectorAll(".db-connection-checkbox, .db-connection-actions button, .sql-query-checkbox, .sql-query-tab-item button, .sql-editor-actions button, .sql-add-query")) button.disabled = disabled;
+  for (const button of dbConnectionList.querySelectorAll(".db-connection-checkbox, .db-connection-actions button, .sql-query-checkbox, .sql-query-tab-item button, .sql-editor-actions button, .sql-add-query")) {
+    button.disabled = disabled || button.dataset.requiresOracle === "true";
+  }
   updateDBSelectionControls();
 }
 
@@ -172,7 +180,7 @@ async function runDBConnectionBatch(connections, sourceButton) {
 async function runCheckedDBQueries() {
   if (dbConnectionsRunning) return;
   const selected = dbConnections.flatMap((connection) => (connection.queries || [])
-    .filter((query) => selectedDBQueries.get(dbQueryKey(connection, query)) === true)
+    .filter((query) => connection.type === "oracle" && selectedDBQueries.get(dbQueryKey(connection, query)) === true)
     .map((query) => ({ connection, query })));
   if (!selected.length) return;
   setDBControlsDisabled(true);
@@ -206,6 +214,10 @@ async function runCheckedDBQueries() {
 }
 
 async function runDBConnection(connection, button, output) {
+  if (connection.type !== "oracle") {
+    if (output) addText(output, "div", "db-connection-run-line failure", "Jenis koneksi tidak didukung. Modul DBeaver Connection hanya mendukung Oracle.");
+    return false;
+  }
   if (!connection.queries?.length || !output) {
     notify(`Koneksi ${connection.name} belum memiliki query.`);
     return false;
@@ -274,6 +286,7 @@ function renderDBQuery(connection, query, active = false) {
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";
   checkbox.className = "sql-query-checkbox";
+  checkbox.dataset.requiresOracle = String(connection.type !== "oracle");
   checkbox.checked = selectedDBQueries.get(selectionKey) === true;
   checkbox.setAttribute("aria-label", `Sertakan ${query.name} pada Run query terpilih`);
   checkbox.addEventListener("change", () => {
@@ -454,7 +467,7 @@ cancelDBFormButton.addEventListener("click", () => {
 });
 
 dbConnectionForm.elements.namedItem("type").addEventListener("change", (event) => {
-  const defaultPorts = { oracle: 1521, postgresql: 5432, mysql: 3306 };
+  const defaultPorts = { oracle: 1521 };
   dbConnectionForm.elements.namedItem("port").value = String(defaultPorts[event.target.value]);
 });
 
