@@ -252,6 +252,7 @@ function renderDBQuery(connection, query, active = false) {
     for (const other of panel.parentElement.querySelectorAll(".sql-query-panel")) {
       const selected = other === panel;
       other.hidden = !selected;
+      other.querySelector(".sql-run-output").hidden = !selected;
       panel.parentElement.parentElement.querySelector(`.sql-query-tab-item[data-query-id="${other.dataset.queryId}"] .sql-query-tab`)
         ?.setAttribute("aria-selected", String(selected));
     }
