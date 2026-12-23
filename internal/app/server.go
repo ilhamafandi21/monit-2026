@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -40,12 +41,12 @@ type Server struct {
 }
 
 type connectionResponse struct {
-	ID         string `json:"id"`
-	Label      string `json:"label"`
-	Host       string `json:"host"`
-	Username   string `json:"username"`
-	Port       int    `json:"port"`
-	Command    string `json:"command"`
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Host        string `json:"host"`
+	Username    string `json:"username"`
+	Port        int    `json:"port"`
+	Command     string `json:"command"`
 	HasPassword bool   `json:"hasPassword"`
 }
 
@@ -104,7 +105,12 @@ func New(db *storage.Store) (*Server, error) {
 	mux.HandleFunc("/api/url-checker/", server.handleURLChecker)
 	mux.HandleFunc("/api/db-connections", server.handleDBConnections)
 	mux.HandleFunc("/api/db-connections/", server.handleDBConnection)
-	server.handler = localOnly(mux)
+	mux.HandleFunc("/api/auth/login", server.handleLogin)
+	mux.HandleFunc("/api/auth/logout", server.handleLogout)
+	mux.HandleFunc("/api/auth/me", server.handleCurrentUser)
+	mux.HandleFunc("/api/admin/users", server.handleAdminUsers)
+	mux.HandleFunc("/api/admin/users/", server.handleAdminUser)
+	server.handler = localOnly(server.authMiddleware(mux))
 	return server, nil
 }
 
@@ -122,58 +128,121 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := s.userFromRequest(r); err != nil {
+		if !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errMissingSession) {
+			http.Error(w, "could not validate login session", http.StatusInternalServerError)
+			return
+		}
+		http.ServeFileFS(w, r, webFiles, "web/login.html")
+		return
+	}
 	http.ServeFileFS(w, r, webFiles, "web/index.html")
 }
 
 func (s *Server) workspaceID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	id := strings.TrimSpace(r.Header.Get("X-Workspace-ID"))
-	if id == "" { id = "default" }
-	exists, err := s.db.WorkspaceExists(r.Context(), id)
-	if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspace"); return "", false }
-	if !exists { writeError(w, http.StatusBadRequest, "workspace does not exist"); return "", false }
+	if id == "" {
+		id = "default"
+	}
+	exists, err := s.db.WorkspaceExists(r.Context(), requestUserID(r), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load workspace")
+		return "", false
+	}
+	if !exists {
+		writeError(w, http.StatusBadRequest, "workspace does not exist")
+		return "", false
+	}
 	return id, true
 }
 
 func (s *Server) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		items, err := s.db.ListWorkspaces(r.Context())
-		if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspaces"); return }
+		items, err := s.db.ListWorkspaces(r.Context(), requestUserID(r))
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load workspaces")
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{"workspaces": items})
 	case http.MethodPost:
-		var request struct { Title string `json:"title"` }
-		if !decodeJSON(w, r, &request) { return }
+		var request struct {
+			Title string `json:"title"`
+		}
+		if !decodeJSON(w, r, &request) {
+			return
+		}
 		request.Title = strings.TrimSpace(request.Title)
-		if request.Title == "" || len([]rune(request.Title)) > 80 { writeError(w, http.StatusBadRequest, "workspace title must be between 1 and 80 characters"); return }
-		id, err := newID(); if err != nil { writeError(w, http.StatusInternalServerError, "could not create workspace ID"); return }
+		if request.Title == "" || len([]rune(request.Title)) > 80 {
+			writeError(w, http.StatusBadRequest, "workspace title must be between 1 and 80 characters")
+			return
+		}
+		id, err := newID()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not create workspace ID")
+			return
+		}
 		workspace := storage.Workspace{ID: id, Title: request.Title}
-		if err := s.db.AddWorkspace(r.Context(), workspace); err != nil { writeError(w, http.StatusInternalServerError, "could not save workspace"); return }
+		if err := s.db.AddWorkspace(r.Context(), requestUserID(r), workspace); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save workspace")
+			return
+		}
 		writeJSON(w, http.StatusCreated, workspace)
-	default: methodNotAllowed(w)
+	default:
+		methodNotAllowed(w)
 	}
 }
 
 func (s *Server) handleWorkspace(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/api/workspaces/")
-	if id == "" || strings.Contains(id, "/") { http.NotFound(w, r); return }
+	if id == "" || strings.Contains(id, "/") {
+		http.NotFound(w, r)
+		return
+	}
 	switch r.Method {
 	case http.MethodPut:
-		var request struct { Title string `json:"title"` }
-		if !decodeJSON(w, r, &request) { return }
+		var request struct {
+			Title string `json:"title"`
+		}
+		if !decodeJSON(w, r, &request) {
+			return
+		}
 		request.Title = strings.TrimSpace(request.Title)
-		if request.Title == "" || len([]rune(request.Title)) > 80 { writeError(w, http.StatusBadRequest, "workspace title must be between 1 and 80 characters"); return }
-		updated, err := s.db.RenameWorkspace(r.Context(), id, request.Title)
-		if err != nil { log.Printf("rename workspace: %v", err); writeError(w, http.StatusInternalServerError, "could not rename workspace"); return }
-		if !updated { http.NotFound(w, r); return }
+		if request.Title == "" || len([]rune(request.Title)) > 80 {
+			writeError(w, http.StatusBadRequest, "workspace title must be between 1 and 80 characters")
+			return
+		}
+		updated, err := s.db.RenameWorkspace(r.Context(), requestUserID(r), id, request.Title)
+		if err != nil {
+			log.Printf("rename workspace: %v", err)
+			writeError(w, http.StatusInternalServerError, "could not rename workspace")
+			return
+		}
+		if !updated {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	case http.MethodDelete:
 		connections, err := s.db.ListConnections(r.Context(), id)
-		if err != nil { writeError(w, http.StatusInternalServerError, "could not load workspace connections"); return }
-		deleted, err := s.db.DeleteWorkspace(r.Context(), id)
-		if err != nil { log.Printf("delete workspace: %v", err); writeError(w, http.StatusInternalServerError, "could not delete workspace"); return }
-		if !deleted { http.NotFound(w, r); return }
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load workspace connections")
+			return
+		}
+		deleted, err := s.db.DeleteWorkspace(r.Context(), requestUserID(r), id)
+		if err != nil {
+			log.Printf("delete workspace: %v", err)
+			writeError(w, http.StatusInternalServerError, "could not delete workspace")
+			return
+		}
+		if !deleted {
+			http.NotFound(w, r)
+			return
+		}
 		s.credentialsMu.Lock()
-		for _, connection := range connections { delete(s.sessionPasswords, connection.ID) }
+		for _, connection := range connections {
+			delete(s.sessionPasswords, connection.ID)
+		}
 		s.credentialsMu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -182,7 +251,10 @@ func (s *Server) handleWorkspace(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
-	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	workspaceID, ok := s.workspaceID(w, r)
+	if !ok {
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		connections, err := s.db.ListConnections(r.Context(), workspaceID)
@@ -280,7 +352,10 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleConnection(w http.ResponseWriter, r *http.Request) {
-	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	workspaceID, ok := s.workspaceID(w, r)
+	if !ok {
+		return
+	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/connections/")
 	parts := strings.Split(path, "/")
 	if len(parts) == 2 && parts[1] == "credentials" {
@@ -323,39 +398,62 @@ func (s *Server) handleConnection(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request, workspaceID, id string) {
 	var request struct {
-		Host string `json:"host"`
+		Host     string `json:"host"`
 		Username string `json:"username"`
 		Password string `json:"password"`
-		Port int `json:"port"`
-		Command string `json:"command"`
+		Port     int    `json:"port"`
+		Command  string `json:"command"`
 	}
-	if !decodeJSON(w, r, &request) { return }
-	if request.Port == 0 { request.Port = 22 }
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.Port == 0 {
+		request.Port = 22
+	}
 	connection := sshcheck.Connection{
-		ID: id,
-		Host: strings.TrimSpace(request.Host),
-		Label: strings.TrimSpace(request.Host),
+		ID:       id,
+		Host:     strings.TrimSpace(request.Host),
+		Label:    strings.TrimSpace(request.Host),
 		Username: strings.TrimSpace(request.Username),
-		Port: request.Port,
-		Command: strings.TrimSpace(request.Command),
+		Port:     request.Port,
+		Command:  strings.TrimSpace(request.Command),
 	}
-	if err := sshcheck.ValidateConnection(connection); err != nil { writeError(w, http.StatusBadRequest, err.Error()); return }
+	if err := sshcheck.ValidateConnection(connection); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	updatePassword := request.Password != ""
 	var encryptedPassword []byte
 	if updatePassword {
-		if err := sshcheck.ValidatePassword(request.Password); err != nil { writeError(w, http.StatusBadRequest, err.Error()); return }
+		if err := sshcheck.ValidatePassword(request.Password); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		var err error
 		encryptedPassword, err = s.passwordCipher.encrypt(request.Password)
-		if err != nil { writeError(w, http.StatusInternalServerError, "could not secure SSH password"); return }
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not secure SSH password")
+			return
+		}
 	} else {
 		s.credentialsMu.RLock()
 		hasPassword := s.sessionPasswords[id] != ""
 		s.credentialsMu.RUnlock()
-		if !hasPassword { writeError(w, http.StatusBadRequest, "SSH password is required for this connection"); return }
+		if !hasPassword {
+			writeError(w, http.StatusBadRequest, "SSH password is required for this connection")
+			return
+		}
 	}
 	updated, err := s.db.UpdateConnection(r.Context(), workspaceID, connection, encryptedPassword, updatePassword)
-	if err != nil { log.Printf("update connection: %v", err); writeError(w, http.StatusInternalServerError, "could not update connection"); return }
-	if !updated { http.NotFound(w, r); return }
+	if err != nil {
+		log.Printf("update connection: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not update connection")
+		return
+	}
+	if !updated {
+		http.NotFound(w, r)
+		return
+	}
 	if updatePassword {
 		s.credentialsMu.Lock()
 		s.sessionPasswords[id] = request.Password
@@ -398,7 +496,10 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, id string) {
-	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	workspaceID, ok := s.workspaceID(w, r)
+	if !ok {
+		return
+	}
 	if r.Method != http.MethodPut {
 		methodNotAllowed(w)
 		return
@@ -432,18 +533,38 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, id string
 }
 
 func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request, id string) {
-	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
-	if id == "" { http.NotFound(w, r); return }
+	workspaceID, ok := s.workspaceID(w, r)
+	if !ok {
+		return
+	}
+	if id == "" {
+		http.NotFound(w, r)
+		return
+	}
 	if r.Method == http.MethodGet {
 		connections, err := s.db.ListConnections(r.Context(), workspaceID)
-		if err != nil { writeError(w, http.StatusInternalServerError, "could not load connections from PostgreSQL"); return }
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load connections from PostgreSQL")
+			return
+		}
 		found := false
-		for _, connection := range connections { if connection.ID == id { found = true; break } }
-		if !found { http.NotFound(w, r); return }
+		for _, connection := range connections {
+			if connection.ID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
 		s.credentialsMu.RLock()
 		password := s.sessionPasswords[id]
 		s.credentialsMu.RUnlock()
-		if password == "" { writeError(w, http.StatusNotFound, "no saved SSH password for this connection"); return }
+		if password == "" {
+			writeError(w, http.StatusNotFound, "no saved SSH password for this connection")
+			return
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, http.StatusOK, map[string]string{"password": password})
 		return
@@ -497,7 +618,10 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request, id st
 }
 
 func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
-	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	workspaceID, ok := s.workspaceID(w, r)
+	if !ok {
+		return
+	}
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
 		return
@@ -583,7 +707,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	for i, result := range results {
 		history[i] = storage.HistoryEntry{
 			WorkspaceID: workspaceID,
-			RunID: runID, ConnectionID: selected[i].ID, Label: selected[i].Label,
+			RunID:       runID, ConnectionID: selected[i].ID, Label: selected[i].Label,
 			Host: selected[i].Host, Check: result.Check, Output: result.Output,
 			Error: result.Error, Success: result.Success, Truncated: result.Truncated,
 			DurationMS: result.DurationMS,
@@ -598,7 +722,10 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
-	workspaceID, ok := s.workspaceID(w, r); if !ok { return }
+	workspaceID, ok := s.workspaceID(w, r)
+	if !ok {
+		return
+	}
 	if r.Method == http.MethodDelete {
 		period := r.URL.Query().Get("period")
 		deleted, err := s.db.DeleteHistory(r.Context(), workspaceID, period)
@@ -627,18 +754,32 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = parsed
 	}
-	if limit < 1 || limit > 100 { writeError(w, http.StatusBadRequest, "limit must be between 1 and 100"); return }
+	if limit < 1 || limit > 100 {
+		writeError(w, http.StatusBadRequest, "limit must be between 1 and 100")
+		return
+	}
 	page := 1
 	if value := r.URL.Query().Get("page"); value != "" {
 		parsed, err := strconv.Atoi(value)
-		if err != nil || parsed < 1 { writeError(w, http.StatusBadRequest, "page must be a positive integer"); return }
+		if err != nil || parsed < 1 {
+			writeError(w, http.StatusBadRequest, "page must be a positive integer")
+			return
+		}
 		page = parsed
 	}
 	total, err := s.db.CountHistory(r.Context(), workspaceID)
-	if err != nil { log.Printf("count check history: %v", err); writeError(w, http.StatusInternalServerError, "could not count history from PostgreSQL"); return }
+	if err != nil {
+		log.Printf("count check history: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not count history from PostgreSQL")
+		return
+	}
 	lastPage := (total + limit - 1) / limit
-	if lastPage < 1 { lastPage = 1 }
-	if page > lastPage { page = lastPage }
+	if lastPage < 1 {
+		lastPage = 1
+	}
+	if page > lastPage {
+		page = lastPage
+	}
 	entries, err := s.db.ListHistory(r.Context(), workspaceID, limit, (page-1)*limit)
 	if err != nil {
 		log.Printf("list check history: %v", err)
