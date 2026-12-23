@@ -10,24 +10,24 @@ import (
 	"time"
 
 	"sshmonitor/internal/dbconsole"
-	"sshmonitor/internal/storage"
 	"sshmonitor/internal/sshcheck"
+	"sshmonitor/internal/storage"
 )
 
 const maxDBConnections = 100
 
 type dbConnectionRequest struct {
-	Name     string `json:"name"`
-	Type     string `json:"type"`
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	Database string `json:"database"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	InitialQueryID int64 `json:"initialQueryId"`
-	InitialQueryName string `json:"initialQueryName"`
+	Name                    string `json:"name"`
+	Type                    string `json:"type"`
+	Host                    string `json:"host"`
+	Port                    int    `json:"port"`
+	Database                string `json:"database"`
+	Username                string `json:"username"`
+	Password                string `json:"password"`
+	InitialQueryID          int64  `json:"initialQueryId"`
+	InitialQueryName        string `json:"initialQueryName"`
 	InitialQueryDescription string `json:"initialQueryDescription"`
-	InitialQuery string `json:"initialQuery"`
+	InitialQuery            string `json:"initialQuery"`
 }
 
 type dbQueryRequest struct {
@@ -39,7 +39,7 @@ type dbQueryRequest struct {
 func (s *Server) handleDBConnections(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		connections, err := s.db.ListDBConnections(r.Context())
+		connections, err := s.db.ListDBConnections(r.Context(), requestUserID(r))
 		if err != nil {
 			log.Printf("list database connections: %v", err)
 			writeError(w, http.StatusInternalServerError, "could not load database connections")
@@ -57,7 +57,9 @@ func (s *Server) handleDBConnections(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		initialQuery := storage.DBQuery{Name: strings.TrimSpace(request.InitialQueryName), Description: strings.TrimSpace(request.InitialQueryDescription), Query: request.InitialQuery}
-		if initialQuery.Name == "" { initialQuery.Name = "Query 1" }
+		if initialQuery.Name == "" {
+			initialQuery.Name = "Query 1"
+		}
 		if err := validateDBQuery(initialQuery); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -66,7 +68,7 @@ func (s *Server) handleDBConnections(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		connections, err := s.db.ListDBConnections(r.Context())
+		connections, err := s.db.ListDBConnections(r.Context(), requestUserID(r))
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not check connection limit")
 			return
@@ -85,7 +87,7 @@ func (s *Server) handleDBConnections(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not secure database password")
 			return
 		}
-		initialQuery, err = s.db.CreateDBConnection(r.Context(), connection, encryptedPassword, initialQuery)
+		initialQuery, err = s.db.CreateDBConnection(r.Context(), requestUserID(r), connection, encryptedPassword, initialQuery)
 		if err != nil {
 			log.Printf("create database connection: %v", err)
 			writeError(w, http.StatusInternalServerError, "could not save database connection")
@@ -113,7 +115,7 @@ func (s *Server) handleDBConnection(w http.ResponseWriter, r *http.Request) {
 		s.handleDBConnectionFormTest(w, r)
 		return
 	}
-	connection, exists, err := s.db.GetDBConnection(r.Context(), parts[0])
+	connection, exists, err := s.db.GetDBConnection(r.Context(), requestUserID(r), parts[0])
 	if err != nil {
 		log.Printf("load database connection: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not load database connection")
@@ -205,7 +207,7 @@ func (s *Server) handleDBConnection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		saved, err := s.db.UpdateDBConnection(r.Context(), updated, encryptedPassword, updatePassword)
+		saved, err := s.db.UpdateDBConnection(r.Context(), requestUserID(r), updated, encryptedPassword, updatePassword)
 		if err != nil {
 			log.Printf("update database connection: %v", err)
 			writeError(w, http.StatusInternalServerError, "could not update database connection")
@@ -223,7 +225,7 @@ func (s *Server) handleDBConnection(w http.ResponseWriter, r *http.Request) {
 		updated.HasPassword = true
 		writeJSON(w, http.StatusOK, updated)
 	case http.MethodDelete:
-		deleted, err := s.db.DeleteDBConnection(r.Context(), connection.ID)
+		deleted, err := s.db.DeleteDBConnection(r.Context(), requestUserID(r), connection.ID)
 		if err != nil {
 			log.Printf("delete database connection: %v", err)
 			writeError(w, http.StatusInternalServerError, "could not delete database connection")
