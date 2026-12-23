@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Login Â· SSH Monitor</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <a class="brand login-brand" href="/" aria-label="SSH Monitor"><span class="brand-mark" aria-hidden="true">&gt;_</span><span>ssh<span class="brand-light">monitor</span></span></a>
+    <p class="eyebrow">AKSES APLIKASI</p>
+    <h1>Masuk</h1>
+    <p class="login-description">Masuk dengan akun yang telah dibuat administrator.</p>
+    <form id="login-form" class="login-form">
+      <label>Username<input name="username" autocomplete="username" maxlength="64" required autofocus></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+      <p id="login-error" class="login-error" role="alert" hidden></p>
+      <button class="button button-primary" type="submit">Masuk</button>
+    </form>
+    <p class="login-footer">Akun administrator pertama dibuat saat aplikasi pertama kali dijalankan.</p>
+  </main>
+  <script src="/static/login.js" defer></script>
+</body>
+</html>
+
