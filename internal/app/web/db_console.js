@@ -217,6 +217,9 @@ async function runDBConnection(connection, button, output) {
   let succeeded = true;
   try {
     for (const query of connection.queries) {
+      const queryOutput = dbConnectionList.querySelector(`[data-connection-id="${CSS.escape(connection.id)}"] .sql-query-panel[data-query-id="${CSS.escape(String(query.id))}"] .sql-run-output`);
+      if (queryOutput) queryOutput.replaceChildren();
+      showDBQueryPanel(connection, query);
       const line = addText(output, "div", "db-connection-run-line", `${query.name}: running...`);
       try {
         const result = await request(`/api/db-connections/${encodeURIComponent(connection.id)}/queries/${query.id}/run`, {
@@ -229,10 +232,12 @@ async function runDBConnection(connection, button, output) {
           : `${result.result?.rowsAffected ?? 0} baris terdampak | ${result.durationMs} ms`;
         line.textContent = `${query.name}: ${summary}`;
         line.classList.add("success");
+        if (queryOutput) renderDBResult(queryOutput, result.result, result.durationMs);
       } catch (error) {
         succeeded = false;
         line.textContent = `${query.name}: ${error.message}`;
         line.classList.add("failure");
+        if (queryOutput) addText(queryOutput, "div", "sql-run-message failure", error.message);
       }
     }
   } finally {
@@ -240,6 +245,19 @@ async function runDBConnection(connection, button, output) {
     button.textContent = originalLabel;
   }
   return succeeded;
+}
+
+function showDBQueryPanel(connection, query) {
+  const card = dbConnectionList.querySelector(`[data-connection-id="${CSS.escape(connection.id)}"]`);
+  const panel = card?.querySelector(`.sql-query-panel[data-query-id="${CSS.escape(String(query.id))}"]`);
+  if (!panel) return;
+  for (const other of panel.parentElement.querySelectorAll(".sql-query-panel")) {
+    const selected = other === panel;
+    other.hidden = !selected;
+    other.querySelector(".sql-run-output").hidden = !selected;
+    card.querySelector(`.sql-query-tab-item[data-query-id="${CSS.escape(other.dataset.queryId)}"] .sql-query-tab`)
+      ?.setAttribute("aria-selected", String(selected));
+  }
 }
 
 function renderDBQuery(connection, query, active = false) {
