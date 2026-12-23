@@ -198,12 +198,7 @@ async function runCheckedDBQueries() {
       const run = card?.querySelector(`.sql-query-tab-item[data-query-id="${CSS.escape(String(query.id))}"] .sql-query-tab-run`);
       const output = panel?.querySelector(".sql-run-output");
       if (!panel || !name || !editor || !run || !output) continue;
-      for (const other of panel.parentElement.querySelectorAll(".sql-query-panel")) {
-        other.hidden = other !== panel;
-        other.querySelector(".sql-run-output").hidden = other !== panel;
-        panel.parentElement.parentElement.querySelector(`.sql-query-tab-item[data-query-id="${other.dataset.queryId}"] .sql-query-tab`)
-          ?.setAttribute("aria-selected", String(other === panel));
-      }
+      showDBQueryPanel(connection, query);
       await runDBQuery(connection, query, name, editor, run, output);
       if (!output.querySelector(".failure")) succeeded += 1;
     }
@@ -260,17 +255,16 @@ async function runDBConnection(connection, button, output) {
   return succeeded;
 }
 
-function showDBQueryPanel(connection, query) {
+function showDBQueryPanel(connection, query, scroll = false, forceVisible = false) {
   const card = dbConnectionList.querySelector(`[data-connection-id="${CSS.escape(connection.id)}"]`);
   const panel = card?.querySelector(`.sql-query-panel[data-query-id="${CSS.escape(String(query.id))}"]`);
   if (!panel) return;
-  for (const other of panel.parentElement.querySelectorAll(".sql-query-panel")) {
-    const selected = other === panel;
-    other.hidden = !selected;
-    other.querySelector(".sql-run-output").hidden = !selected;
-    card.querySelector(`.sql-query-tab-item[data-query-id="${CSS.escape(other.dataset.queryId)}"] .sql-query-tab`)
-      ?.setAttribute("aria-selected", String(selected));
-  }
+  const checked = forceVisible || selectedDBQueries.get(dbQueryKey(connection, query)) === true;
+  const output = panel.querySelector(".sql-run-output");
+  panel.hidden = !checked;
+  output.hidden = !checked;
+  card.querySelectorAll(".sql-query-tab").forEach((item) => item.setAttribute("aria-selected", String(item === card.querySelector(`.sql-query-tab-item[data-query-id="${CSS.escape(String(query.id))}"] .sql-query-tab`))));
+  if (scroll) (checked ? panel : card.querySelector(`.sql-query-tab-item[data-query-id="${CSS.escape(String(query.id))}"]`))?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function renderDBQuery(connection, query, active = false) {
@@ -292,6 +286,9 @@ function renderDBQuery(connection, query, active = false) {
   checkbox.setAttribute("aria-label", `Sertakan ${query.name} pada Run query terpilih`);
   checkbox.addEventListener("change", () => {
     selectedDBQueries.set(selectionKey, checkbox.checked);
+    const output = panel.querySelector(".sql-run-output");
+    panel.hidden = !checkbox.checked;
+    output.hidden = !checkbox.checked;
     updateDBSelectionControls();
   });
   tabItem.append(checkbox);
@@ -344,18 +341,12 @@ function renderDBQuery(connection, query, active = false) {
   const output = document.createElement("div");
   output.className = "sql-run-output";
   panel.append(output);
-  const activate = () => {
-    for (const other of panel.parentElement.querySelectorAll(".sql-query-panel")) {
-      const selected = other === panel;
-      other.hidden = !selected;
-      other.querySelector(".sql-run-output").hidden = !selected;
-      panel.parentElement.parentElement.querySelector(`.sql-query-tab-item[data-query-id="${other.dataset.queryId}"] .sql-query-tab`)
-        ?.setAttribute("aria-selected", String(selected));
-    }
+  const activate = (forceVisible = false) => {
+    showDBQueryPanel(connection, query, true, forceVisible);
   };
   edit.addEventListener("click", () => {
-    activate();
     const editing = !editorLabel.hidden;
+    activate(!editing);
     if (editing) {
       name.value = query.name;
       editor.value = query.query || "";
@@ -365,10 +356,10 @@ function renderDBQuery(connection, query, active = false) {
     edit.textContent = editing ? "Edit" : "Batal / tutup edit";
   });
   tab.addEventListener("click", activate);
-  panel.hidden = !active;
-  output.hidden = !active;
+  panel.hidden = true;
+  output.hidden = true;
   nameRun.addEventListener("click", () => {
-    activate();
+    activate(true);
     runDBQuery(connection, query, name, editor, nameRun, output);
   });
   run.addEventListener("click", () => runDBQuery(connection, query, name, editor, run, output));
