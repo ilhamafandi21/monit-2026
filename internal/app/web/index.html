@@ -35,15 +35,15 @@
 
     <section class="panel connection-panel">
       <div class="control-bar">
-        <button id="toggle-create" class="toolbar-button" type="button"><span>＋</span> Create</button>
-        <button id="run-button" class="toolbar-button run-toolbar-button" type="button"><span>▶</span> Run</button>
+        <button id="toggle-create" class="toolbar-button" type="button"><span>ï¼‹</span> Create</button>
+        <button id="run-button" class="toolbar-button run-toolbar-button" type="button"><span>â–¶</span> Run</button>
         <button id="toggle-all" class="toolbar-button select-toolbar-button" type="button">Select all</button>
         <span class="connection-total"><span id="connection-count">0</span> connections</span>
       </div>
 
       <div id="connection-list" class="connection-list" aria-live="polite"></div>
       <div id="empty-state" class="empty-state" hidden>
-        <span class="empty-icon" aria-hidden="true">⌁</span>
+        <span class="empty-icon" aria-hidden="true">âŒ</span>
         <strong>Belum ada koneksi</strong>
         <span>Tambahkan server pertama untuk mulai memantau.</span>
       </div>
@@ -120,7 +120,7 @@
         <div class="url-checker-actions">
           <button id="load-urls" class="button button-muted" type="button">Load</button>
           <details class="url-more-menu">
-            <summary aria-label="Opsi URL Checker" title="Opsi lainnya">⋮</summary>
+            <summary aria-label="Opsi URL Checker" title="Opsi lainnya">â‹®</summary>
             <button id="save-urls" class="button button-muted" type="button">Simpan URL</button>
           </details>
           <button id="run-url-check" class="button button-primary" type="button">Jalankan pemeriksaan</button>
@@ -171,6 +171,7 @@
         <label class="db-select-all"><input id="db-select-all" type="checkbox"><span>Pilih semua</span></label>
         <span id="db-selected-count" class="db-selected-count">0 dipilih</span>
         <button id="db-run-selected" class="button button-muted" type="button" disabled>Run checklist</button>
+        <button id="db-run-checked-queries" class="button button-muted" type="button" disabled>Run query terpilih (0)</button>
         <button id="db-run-all" class="button button-primary" type="button" disabled>Run semua</button>
       </div>
       <form id="db-connection-form" class="panel db-connection-form" hidden>
@@ -193,7 +194,7 @@
           <label>Port<input name="port" type="number" min="1" max="65535" value="5432" required></label>
           <label>Database / Service Name<input name="database" placeholder="appdb" maxlength="255" required></label>
           <label>Username<input name="username" maxlength="128" required></label>
-          <label>Password<div class="password-control"><input name="password" type="password" autocomplete="new-password" maxlength="1024"><button class="password-toggle" type="button" aria-label="Tampilkan password" title="Tampilkan password"><span aria-hidden="true">◉</span></button></div></label>
+          <label>Password<div class="password-control"><input name="password" type="password" autocomplete="new-password" maxlength="1024"><button class="password-toggle" type="button" aria-label="Tampilkan password" title="Tampilkan password"><span aria-hidden="true">â—‰</span></button></div></label>
         </div>
         <label class="db-initial-query-name">Nama query awal<input name="initialQueryName" maxlength="80" value="Query 1" required></label>
         <label class="sql-editor-label db-initial-query-label">Query awal</label>
@@ -215,3 +216,4 @@
   <script src="/static/db_console.js" defer></script>
 </body>
 </html>
+
