@@ -164,7 +164,7 @@
 
     <section id="db-console-module" class="db-console-module" hidden>
       <div class="section-heading db-console-heading">
-        <div><p class="eyebrow">ORACLE / POSTGRESQL / MYSQL</p><h2>DBeaver Connection</h2></div>
+        <div><p class="eyebrow">ORACLE</p><h2>DBeaver Connection</h2></div>
         <button id="toggle-db-form" class="button button-muted" type="button">+ Koneksi baru</button>
       </div>
       <div class="db-connection-toolbar">
@@ -185,8 +185,6 @@
           <label>Nama koneksi<input name="name" maxlength="80" placeholder="Production DB" required></label>
           <label>Jenis database
             <select name="type" required>
-              <option value="postgresql">PostgreSQL</option>
-              <option value="mysql">MySQL</option>
               <option value="oracle">Oracle</option>
             </select>
           </label>
@@ -206,7 +204,7 @@
         </div>
       </form>
       <div id="db-connection-list" class="db-connection-list"></div>
-      <div id="db-connection-empty" class="history-empty">Belum ada koneksi database. Tambahkan koneksi Oracle, PostgreSQL, atau MySQL.</div>
+      <div id="db-connection-empty" class="history-empty">Belum ada koneksi Oracle. Tambahkan koneksi Oracle untuk mulai menjalankan query.</div>
     </section>
 
     <footer class="footer"><span>SSH MONITOR <span class="footer-separator">/</span> LOCAL &amp; LIGHTWEIGHT</span><span>Host key diverifikasi oleh OpenSSH</span></footer>
