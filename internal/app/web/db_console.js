@@ -81,16 +81,20 @@ function renderDBConnections() {
     runOutput.className = "db-connection-run-output";
     card.append(runOutput);
 
-    const queryDetails = document.createElement("details");
+    const queryDetails = document.createElement("div");
     queryDetails.className = "db-query-details";
-    const querySummary = document.createElement("summary");
-    querySummary.textContent = `Query (${(connection.queries || []).length})`;
-    queryDetails.append(querySummary);
     const queryList = document.createElement("div");
     queryList.className = "sql-query-list";
-    for (const query of connection.queries || []) {
-      queryList.append(renderDBQuery(connection, query));
+    const queryTabs = document.createElement("div");
+    queryTabs.className = "sql-query-tabs";
+    const queryPanels = document.createElement("div");
+    queryPanels.className = "sql-query-panels";
+    for (const [index, query] of (connection.queries || []).entries()) {
+      const rendered = renderDBQuery(connection, query, index === 0);
+      queryTabs.append(rendered.tab);
+      queryPanels.append(rendered.panel);
     }
+    queryList.append(queryTabs, queryPanels);
     queryDetails.append(queryList);
     const addQuery = createDBButton("+ Tambah query", "button button-muted sql-add-query");
     addQuery.addEventListener("click", () => addDBQuery(connection, addQuery));
@@ -186,13 +190,20 @@ async function runDBConnection(connection, button, output) {
   return succeeded;
 }
 
-function renderDBQuery(connection, query) {
+function renderDBQuery(connection, query, active = false) {
   const panel = document.createElement("section");
-  panel.className = "sql-query-card";
+  panel.className = "sql-query-panel";
   panel.dataset.queryId = String(query.id);
   const tab = createDBButton(query.name, "sql-query-tab");
-  tab.setAttribute("aria-expanded", "false");
-  panel.append(tab);
+  tab.setAttribute("aria-selected", String(active));
+  const tabItem = document.createElement("div");
+  tabItem.className = "sql-query-tab-item";
+  tabItem.dataset.queryId = String(query.id);
+  tabItem.append(tab);
+  const nameRun = createDBButton("Run", "button button-primary sql-query-tab-run");
+  tabItem.append(nameRun);
+  const edit = createDBButton("Edit", "button button-muted sql-query-tab-edit");
+  tabItem.append(edit);
   const nameLabel = document.createElement("label");
   nameLabel.className = "sql-editor-label";
   nameLabel.textContent = "Nama query";
@@ -237,32 +248,30 @@ function renderDBQuery(connection, query) {
   const output = document.createElement("div");
   output.className = "sql-run-output";
   panel.append(output);
-  const edit = createDBButton("Edit", "button button-muted sql-query-edit");
+  const activate = () => {
+    for (const other of panel.parentElement.querySelectorAll(".sql-query-panel")) {
+      const selected = other === panel;
+      other.hidden = !selected;
+      panel.parentElement.parentElement.querySelector(`.sql-query-tab-item[data-query-id="${other.dataset.queryId}"] .sql-query-tab`)
+        ?.setAttribute("aria-selected", String(selected));
+    }
+  };
   edit.addEventListener("click", () => {
+    activate();
     const editing = !editorLabel.hidden;
     nameLabel.hidden = editorLabel.hidden = editing;
     save.hidden = run.hidden = remove.hidden = editing;
     edit.textContent = editing ? "Edit" : "Tutup editor";
-    tab.setAttribute("aria-expanded", String(!editing));
   });
-  panel.insertBefore(edit, output);
-  tab.addEventListener("click", () => {
-    for (const other of panel.parentElement.querySelectorAll(".sql-query-card")) {
-      other.classList.toggle("active", other === panel);
-      other.querySelector(".sql-query-tab").setAttribute("aria-current", String(other === panel));
-    }
-  });
-  panel.classList.toggle("active", !panel.parentElement?.querySelector(".sql-query-card.active"));
-  output.hidden = !panel.classList.contains("active");
-  panel.addEventListener("click", (event) => {
-    if (event.target.closest(".sql-query-tab")) {
-      for (const other of panel.parentElement.querySelectorAll(".sql-query-card")) {
-        other.querySelector(".sql-run-output").hidden = other !== panel;
-      }
-    }
+  tab.addEventListener("click", activate);
+  panel.hidden = !active;
+  output.hidden = !active;
+  nameRun.addEventListener("click", () => {
+    activate();
+    runDBQuery(connection, query, name, editor, nameRun, output);
   });
   run.addEventListener("click", () => runDBQuery(connection, query, name, editor, run, output));
-  return panel;
+  return { tab: tabItem, panel };
 }
 
 function createDBButton(label, className) {
@@ -482,7 +491,11 @@ async function addDBQuery(connection, button) {
     });
     connection.queries ||= [];
     connection.queries.push(query);
-    button.previousElementSibling.append(renderDBQuery(connection, query));
+    const tabs = button.parentElement.querySelector(".sql-query-tabs");
+    const panels = button.parentElement.querySelector(".sql-query-panels");
+    const rendered = renderDBQuery(connection, query, panels.children.length === 0);
+    tabs.append(rendered.tab);
+    panels.append(rendered.panel);
     notify(`Query ${query.name} ditambahkan.`);
   } catch (error) {
     notify(error.message);
@@ -500,6 +513,7 @@ async function saveDBQuery(connection, query, nameInput, editor, button) {
     });
     Object.assign(query, saved);
     nameInput.value = query.name;
+    document.querySelector(`.sql-query-tab-item[data-query-id="${query.id}"] .sql-query-tab`).textContent = query.name;
     notify("Nama dan isi query disimpan.");
   } catch (error) {
     notify(error.message);
@@ -537,7 +551,8 @@ async function deleteDBQuery(connection, query) {
   try {
     await request(`/api/db-connections/${encodeURIComponent(connection.id)}/queries/${query.id}`, { method: "DELETE" });
     connection.queries = connection.queries.filter((item) => item.id !== query.id);
-    document.querySelector(`#db-connection-list .sql-query-card[data-query-id="${query.id}"]`)?.remove();
+    document.querySelector(`#db-connection-list .sql-query-panel[data-query-id="${query.id}"]`)?.remove();
+    document.querySelector(`#db-connection-list .sql-query-tab-item[data-query-id="${query.id}"]`)?.remove();
     notify(`Query ${query.name} dihapus.`);
   } catch (error) {
     notify(error.message);
