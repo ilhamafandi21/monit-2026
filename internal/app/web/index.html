@@ -24,7 +24,6 @@
       <button class="module-tab active" type="button" data-module="ssh-module" aria-pressed="true">Monitoring SSH</button>
       <button class="module-tab" type="button" data-module="url-checker-module" aria-pressed="false">URL Checker</button>
       <button class="module-tab" type="button" data-module="db-console-module" aria-pressed="false">DBeaver Connection</button>
-      <button class="module-tab" type="button" data-module="report-module" aria-pressed="false">Report</button>
       <button class="module-tab" type="button" data-module="admin-module" data-admin-only hidden>Manajemen User</button>
     </nav>
 
@@ -214,34 +213,6 @@
       <div id="db-connection-empty" class="history-empty">Belum ada koneksi Oracle. Tambahkan koneksi Oracle untuk mulai menjalankan query.</div>
     </section>
 
-    <section id="report-module" class="report-module" hidden>
-      <div class="section-heading report-heading">
-        <div><p class="eyebrow">LAPORAN PEMERIKSAAN</p><h2>Report</h2></div>
-        <button id="report-refresh" class="button button-muted" type="button">Muat ulang sumber</button>
-      </div>
-      <div class="report-layout">
-        <section class="panel report-selector">
-          <div class="report-panel-heading">
-            <div><h3>Pilih pemeriksaan</h3><p>Centang item yang ingin dimasukkan ke report.</p></div>
-            <button id="report-select-all" class="text-button" type="button">Pilih semua</button>
-          </div>
-          <div id="report-tree" class="report-tree" aria-live="polite"></div>
-          <div class="report-run-row">
-            <span id="report-selection-count" class="report-selection-count">0 item dipilih</span>
-            <button id="report-run" class="button button-primary" type="button" disabled>Run pilihan</button>
-          </div>
-        </section>
-        <section class="report-output-panel">
-          <div class="report-panel-heading">
-            <div><h3>Hasil report</h3><p>Seret kartu hasil untuk mengatur tata letak.</p></div>
-            <span id="report-run-at" class="results-summary">Belum dijalankan</span>
-          </div>
-          <div id="report-results" class="report-results" aria-live="polite"></div>
-          <div id="report-empty" class="history-empty">Pilih item di pohon lalu jalankan untuk membuat report.</div>
-        </section>
-      </div>
-    </section>
-
     <section id="admin-module" class="admin-module" hidden>
       <div class="section-heading"><div><p class="eyebrow">AKSES</p><h2>Manajemen User</h2></div><button id="add-user-button" class="button button-primary" type="button">+ Tambah user</button></div>
       <form id="admin-user-form" class="panel admin-user-form" hidden>
@@ -253,7 +224,6 @@
           <label><input name="modules" type="checkbox" value="monitoring-ssh"> Monitoring SSH</label>
           <label><input name="modules" type="checkbox" value="url-checker"> URL Checker</label>
           <label><input name="modules" type="checkbox" value="dbeaver-connection"> DBeaver Connection</label>
-          <label><input name="modules" type="checkbox" value="report"> Report</label>
         </fieldset>
         <div class="admin-form-actions"><button id="cancel-user-button" class="button button-muted" type="button">Batal</button><button class="button button-primary" type="submit">Simpan user</button></div>
       </form>
@@ -266,6 +236,5 @@
   <script src="/static/app.js" defer></script>
   <script src="/static/db_console.js" defer></script>
   <script src="/static/admin.js" defer></script>
-  <script src="/static/report.js" defer></script>
 </body>
 </html>

@@ -29,14 +29,12 @@ const pageModuleRoutes = {
   "/monitoring-ssh": "ssh-module",
   "/url-checker": "url-checker-module",
   "/dbeaver-connection": "db-console-module",
-  "/report": "report-module",
   "/manajemen-user": "admin-module",
 };
 const modulePageRoutes = Object.fromEntries(Object.entries(pageModuleRoutes).map(([path, module]) => [module, path]));
 const sshModule = document.querySelector("#ssh-module");
 const urlCheckerModule = document.querySelector("#url-checker-module");
 const dbConsoleModule = document.querySelector("#db-console-module");
-const reportModuleSection = document.querySelector("#report-module");
 const adminModule = document.querySelector("#admin-module");
 const currentUserLabel = document.querySelector("#current-user-name");
 const logoutButton = document.querySelector("#logout-button");
@@ -879,7 +877,7 @@ moduleTabs.forEach((tab) => {
     const activeModule = tab.dataset.module;
     const pagePath = modulePageRoutes[activeModule];
     if (pagePath && window.location.pathname !== pagePath) window.history.pushState({}, "", pagePath);
-    [sshModule, urlCheckerModule, dbConsoleModule, reportModuleSection, adminModule].forEach((section) => {
+    [sshModule, urlCheckerModule, dbConsoleModule, adminModule].forEach((section) => {
       section.hidden = section.id !== activeModule;
     });
     moduleTabs.forEach((item) => {
@@ -890,7 +888,6 @@ moduleTabs.forEach((tab) => {
     document.title = `${tab.textContent.trim()} - SSH Monitor`;
     if (activeModule === "url-checker-module") loadURLChecker();
     if (activeModule === "db-console-module") loadDBConnections();
-    if (activeModule === "report-module") window.loadReportTree?.();
     if (activeModule === "admin-module") loadAdminUsers();
   });
 });
@@ -922,7 +919,6 @@ async function initializeAuthenticatedApp() {
       "ssh-module": "monitoring-ssh",
       "url-checker-module": "url-checker",
       "db-console-module": "dbeaver-connection",
-      "report-module": "report",
     };
     for (const tab of moduleTabs) {
       if (tab.hasAttribute("data-admin-only")) tab.hidden = !user.isAdmin;

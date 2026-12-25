@@ -141,7 +141,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 
 func isPagePath(path string) bool {
 	switch path {
-	case "/", "/monitoring-ssh", "/url-checker", "/dbeaver-connection", "/report", "/manajemen-user":
+	case "/", "/monitoring-ssh", "/url-checker", "/dbeaver-connection", "/manajemen-user":
 		return true
 	default:
 		return false
