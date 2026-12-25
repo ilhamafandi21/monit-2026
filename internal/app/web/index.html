@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <title>SSH Monitor</title>
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("sshmonitor.theme") === "light" ? "light" : "dark"; } catch { document.documentElement.dataset.theme = "dark"; }</script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -16,7 +17,7 @@
         <span class="brand-mark" aria-hidden="true">&gt;_</span>
         <span>ssh<span class="brand-light">monitor</span></span>
       </a>
-      <div class="auth-toolbar"><span id="current-user-name" class="local-pill"><span class="pulse"></span> Akun</span><button id="logout-button" class="button button-muted" type="button">Keluar</button></div>
+      <div class="auth-toolbar"><span id="current-user-name" class="local-pill"><span class="pulse"></span> Akun</span><button id="theme-toggle" class="button button-muted" type="button" aria-label="Ganti tema">Tema terang</button><button id="logout-button" class="button button-muted" type="button">Keluar</button></div>
     </header>
 
     <nav class="module-menu" aria-label="Modul aplikasi">
@@ -38,15 +39,15 @@
 
     <section class="panel connection-panel">
       <div class="control-bar">
-        <button id="toggle-create" class="toolbar-button" type="button"><span>＋</span> Create</button>
-        <button id="run-button" class="toolbar-button run-toolbar-button" type="button"><span>▶</span> Run</button>
+        <button id="toggle-create" class="toolbar-button" type="button"><span>ï¼‹</span> Create</button>
+        <button id="run-button" class="toolbar-button run-toolbar-button" type="button"><span>â–¶</span> Run</button>
         <button id="toggle-all" class="toolbar-button select-toolbar-button" type="button">Select all</button>
         <span class="connection-total"><span id="connection-count">0</span> connections</span>
       </div>
 
       <div id="connection-list" class="connection-list" aria-live="polite"></div>
       <div id="empty-state" class="empty-state" hidden>
-        <span class="empty-icon" aria-hidden="true">⌁</span>
+        <span class="empty-icon" aria-hidden="true">âŒ</span>
         <strong>Belum ada koneksi</strong>
         <span>Tambahkan server pertama untuk mulai memantau.</span>
       </div>
@@ -123,7 +124,7 @@
         <div class="url-checker-actions">
           <button id="load-urls" class="button button-muted" type="button">Load</button>
           <details class="url-more-menu">
-            <summary aria-label="Opsi URL Checker" title="Opsi lainnya">⋮</summary>
+            <summary aria-label="Opsi URL Checker" title="Opsi lainnya">â‹®</summary>
             <button id="save-urls" class="button button-muted" type="button">Simpan URL</button>
           </details>
           <button id="run-url-check" class="button button-primary" type="button">Jalankan pemeriksaan</button>
@@ -176,7 +177,7 @@
         <button id="db-run-selected" class="button button-muted" type="button" disabled>Run checklist</button>
         <button id="db-run-checked-queries" class="button button-muted" type="button" disabled>Run query terpilih (0)</button>
         <button id="db-run-all" class="button button-primary" type="button" disabled>Run semua</button>
-        <button id="db-export-all" class="button button-muted db-export-all" type="button" disabled><span aria-hidden="true">⇩</span> Export All PDF</button>
+        <button id="db-export-all" class="button button-muted db-export-all" type="button" disabled><span aria-hidden="true">â‡©</span> Export All PDF</button>
       </div>
       <form id="db-connection-form" class="panel db-connection-form" hidden>
         <input name="id" type="hidden">
@@ -196,7 +197,7 @@
           <label>Port<input name="port" type="number" min="1" max="65535" value="5432" required></label>
           <label>Database / Service Name<input name="database" placeholder="appdb" maxlength="255" required></label>
           <label>Username<input name="username" maxlength="128" required></label>
-          <label>Password<div class="password-control"><input name="password" type="password" autocomplete="new-password" maxlength="1024"><button class="password-toggle" type="button" aria-label="Tampilkan password" title="Tampilkan password"><span aria-hidden="true">◉</span></button></div></label>
+          <label>Password<div class="password-control"><input name="password" type="password" autocomplete="new-password" maxlength="1024"><button class="password-toggle" type="button" aria-label="Tampilkan password" title="Tampilkan password"><span aria-hidden="true">â—‰</span></button></div></label>
         </div>
         <label class="db-initial-query-name">Nama query awal<input name="initialQueryName" maxlength="80" value="Query 1" required></label>
         <label class="db-initial-query-description-label">Deskripsi query awal<textarea class="db-initial-query-description" name="initialQueryDescription" rows="3" maxlength="2000" placeholder="Jelaskan tujuan query ini"></textarea></label>
@@ -217,7 +218,7 @@
       <form id="admin-user-form" class="panel admin-user-form" hidden>
         <input name="id" type="hidden">
         <label>Username<input name="username" minlength="3" maxlength="64" autocomplete="off" required></label>
-        <label>Password<div class="password-control"><input name="password" type="password" maxlength="5" autocomplete="new-password"><button class="password-toggle" type="button" aria-label="Tampilkan password" title="Tampilkan password"><span aria-hidden="true">◉</span></button></div><span class="admin-form-hint">Maksimal 5 karakter. Saat edit, kosongkan untuk mempertahankan password.</span></label>
+        <label>Password<div class="password-control"><input name="password" type="password" maxlength="5" autocomplete="new-password"><button class="password-toggle" type="button" aria-label="Tampilkan password" title="Tampilkan password"><span aria-hidden="true">â—‰</span></button></div><span class="admin-form-hint">Maksimal 5 karakter. Saat edit, kosongkan untuk mempertahankan password.</span></label>
         <label class="admin-check"><input name="isAdmin" type="checkbox"> Administrator (akses semua modul dan pengelolaan user)</label>
         <fieldset class="module-grants"><legend>Hak akses modul</legend>
           <label><input name="modules" type="checkbox" value="monitoring-ssh"> Monitoring SSH</label>
@@ -237,4 +238,3 @@
   <script src="/static/admin.js" defer></script>
 </body>
 </html>
-

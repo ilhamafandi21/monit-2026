@@ -602,6 +602,7 @@ code { color: #a4d8af; font: 10px var(--mono); }
 
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 25%, rgba(42, 72, 51, .25), transparent 42%), #0d1311; }
 .login-card { width: min(100%, 420px); padding: 30px; border: 1px solid #2b3831; border-radius: 14px; background: #141c18; box-shadow: 0 22px 70px #0005; }
+.login-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .login-brand { display: inline-flex; margin-bottom: 32px; }
 .login-card .eyebrow { margin-bottom: 7px; }
 .login-card h1 { color: #e5eee7; font-size: 28px; letter-spacing: -.6px; }
@@ -622,3 +623,163 @@ code { color: #a4d8af; font: 10px var(--mono); }
   .auth-toolbar .local-pill { display: none; }
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #edf3f7;
+  --panel: #ffffff;
+  --panel-raised: #f7fafc;
+  --line: #d4dfe7;
+  --muted: #63727e;
+  --text: #1a2b38;
+  --green: #167b53;
+  --green-dark: #e2f3e9;
+  --red: #bd403b;
+}
+html[data-theme="light"] body {
+  color: var(--text);
+  background: radial-gradient(ellipse at 16% 4%, #e0f1ed, transparent 34rem), radial-gradient(ellipse at 85% 12%, #e1eafa, transparent 38rem), #edf3f7;
+}
+html[data-theme="light"] .night-scene,
+html[data-theme="light"] .space-comets { display: none; }
+html[data-theme="light"] .topbar,
+html[data-theme="light"] .module-menu,
+html[data-theme="light"] .workspace-menu,
+html[data-theme="light"] .run-footer { border-color: #d7e1e8; }
+html[data-theme="light"] .panel,
+html[data-theme="light"] .connection-panel,
+html[data-theme="light"] .run-panel,
+html[data-theme="light"] .output-card,
+html[data-theme="light"] .result-card,
+html[data-theme="light"] .history-empty,
+html[data-theme="light"] .admin-user-card,
+html[data-theme="light"] .db-connection-toolbar,
+html[data-theme="light"] .db-connection-card,
+html[data-theme="light"] .sql-query-tab-item,
+html[data-theme="light"] .sql-query-panel,
+html[data-theme="light"] .login-card,
+html[data-theme="light"] .profile-editor,
+html[data-theme="light"] .add-form {
+  border-color: #d4dfe7;
+  background: rgba(255, 255, 255, .9);
+  color: #243744;
+  box-shadow: 0 8px 28px rgba(40, 65, 82, .06);
+}
+html[data-theme="light"] .connection-row,
+html[data-theme="light"] .connection-chip,
+html[data-theme="light"] .workspace-item { border-color: #d4dfe7; background: #f8fbfd; color: #243744; }
+html[data-theme="light"] .workspace-item.active { border-color: #8abca0; background: #e5f4eb; }
+html[data-theme="light"] .workspace-open,
+html[data-theme="light"] .workspace-rename,
+html[data-theme="light"] .workspace-run,
+html[data-theme="light"] .module-tab,
+html[data-theme="light"] .toolbar-button { color: #526572; }
+html[data-theme="light"] .module-tab:hover,
+html[data-theme="light"] .module-tab.active { border-color: #bddbc8; background: #e8f5ed; color: #176642; }
+html[data-theme="light"] .brand,
+html[data-theme="light"] h1,
+html[data-theme="light"] h2,
+html[data-theme="light"] h3,
+html[data-theme="light"] .server-name,
+html[data-theme="light"] .form-heading strong,
+html[data-theme="light"] .empty-state strong,
+html[data-theme="light"] .sql-output-title,
+html[data-theme="light"] .admin-user-info strong,
+html[data-theme="light"] .login-card h1 { color: #1b2d3a; }
+html[data-theme="light"] .brand-light,
+html[data-theme="light"] .local-pill,
+html[data-theme="light"] .eyebrow,
+html[data-theme="light"] .intro-copy,
+html[data-theme="light"] .count,
+html[data-theme="light"] .server-address,
+html[data-theme="light"] .server-status,
+html[data-theme="light"] .form-grid label,
+html[data-theme="light"] .profile-edit-grid label,
+html[data-theme="light"] .profile-edit-command,
+html[data-theme="light"] .db-connection-grid label,
+html[data-theme="light"] .db-initial-query-name,
+html[data-theme="light"] .db-initial-query-description-label,
+html[data-theme="light"] .sql-editor-label,
+html[data-theme="light"] .sql-query-description-label,
+html[data-theme="light"] .history-actions label,
+html[data-theme="light"] .admin-user-form > label,
+html[data-theme="light"] .module-grants legend,
+html[data-theme="light"] .login-form label,
+html[data-theme="light"] .login-description,
+html[data-theme="light"] .login-footer,
+html[data-theme="light"] .form-footer p,
+html[data-theme="light"] .run-footer p,
+html[data-theme="light"] .command-hint,
+html[data-theme="light"] .footer,
+html[data-theme="light"] .results-summary,
+html[data-theme="light"] .result-time,
+html[data-theme="light"] .workspace-status,
+html[data-theme="light"] .admin-form-hint,
+html[data-theme="light"] .admin-user-grants { color: #60727e; }
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] textarea,
+html[data-theme="light"] select,
+html[data-theme="light"] #url-list,
+html[data-theme="light"] .sql-editor,
+html[data-theme="light"] .sql-query-name,
+html[data-theme="light"] .sql-result-filter {
+  border-color: #c6d4de;
+  background: #fff;
+  color: #1d303d;
+}
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder { color: #82919c; }
+html[data-theme="light"] .button-muted,
+html[data-theme="light"] .url-more-menu summary,
+html[data-theme="light"] .db-icon-button {
+  border-color: #cbd8e1;
+  background: #f4f8fb;
+  color: #304653;
+}
+html[data-theme="light"] .button-muted:hover,
+html[data-theme="light"] .db-icon-button:hover { border-color: #9eb9a8; background: #e8f4ed; color: #176642; }
+html[data-theme="light"] .button-primary { border-color: #19794f; background: #19794f; color: #fff; }
+html[data-theme="light"] .button-primary:hover:not(:disabled) { background: #12633f; }
+html[data-theme="light"] .url-link { color: #176b97; text-decoration-color: #82b8d0; }
+html[data-theme="light"] .url-status,
+html[data-theme="light"] .result-name span,
+html[data-theme="light"] .result-output,
+html[data-theme="light"] .db-connection-info span,
+html[data-theme="light"] .db-connection-run-line,
+html[data-theme="light"] .sql-output-description,
+html[data-theme="light"] .sql-run-message,
+html[data-theme="light"] .sql-result-filter-count,
+html[data-theme="light"] .sql-result-table td,
+html[data-theme="light"] .terminal-output,
+html[data-theme="light"] .connection-address,
+html[data-theme="light"] .toolbar-button > span { color: #405661; }
+html[data-theme="light"] .url-status.success,
+html[data-theme="light"] .db-connection-run-line.success { color: #187846; }
+html[data-theme="light"] .url-status.failure,
+html[data-theme="light"] .db-connection-run-line.failure,
+html[data-theme="light"] .login-error,
+html[data-theme="light"] .result-error { color: #b83232; }
+html[data-theme="light"] .sql-result-table-wrap { border-color: #cbd8e1; }
+html[data-theme="light"] .sql-result-table th,
+html[data-theme="light"] .sql-result-filter-row th { border-color: #cbd8e1; background: #e7eff4; color: #29404d; }
+html[data-theme="light"] .sql-result-table td { border-color: #d8e2e9; }
+html[data-theme="light"] .toast { border-color: #bed4c6; background: #f4fbf6; color: #223b2b; }
+html[data-theme="light"] .login-page { background: radial-gradient(circle at 50% 25%, #dcefe5, transparent 42%), #edf3f7; }
+html[data-theme="light"] .login-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+html[data-theme="light"] .login-header .login-brand { margin-bottom: 32px; }
+html[data-theme="light"] .brand-mark { border-color: #a8cdb5; background: #edf8f0; }
+html[data-theme="light"] .profile-edit-grid input,
+html[data-theme="light"] .profile-edit-command textarea,
+html[data-theme="light"] .login-form input,
+html[data-theme="light"] .admin-user-form > label > input { border-color: #c6d4de; background: #fff; color: #1d303d; }
+html[data-theme="light"] .connection-command-badge,
+html[data-theme="light"] code { color: #176642; }
+html[data-theme="light"] .empty-state,
+html[data-theme="light"] .empty-icon { color: #607b6a; }
+html[data-theme="light"] .workspace-open:hover,
+html[data-theme="light"] .workspace-rename:hover,
+html[data-theme="light"] .workspace-run:hover { background: rgba(29, 87, 55, .07); color: #1c6340; }
+html[data-theme="light"] .workspace-item.active .workspace-open { color: #1d5d3d; }
+html[data-theme="light"] .profile-command textarea,
+html[data-theme="light"] .sql-editor { color: #174d37; }
+html[data-theme="light"] .admin-role,
+html[data-theme="light"] .user-role { border-color: #b7d8c2; background: #edf8f0; color: #176642; }

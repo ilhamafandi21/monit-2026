@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("sshmonitor.theme") === "light" ? "light" : "dark"; } catch { document.documentElement.dataset.theme = "dark"; }</script>
   <title>Login Â· SSH Monitor</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -11,7 +12,7 @@
   <div class="night-scene" aria-hidden="true"><div class="night-aurora"><span></span><span></span><span></span></div><div class="night-ocean"><i></i><i></i><i></i><i class="ocean-glint"></i></div></div>
   <div class="space-comets" aria-hidden="true"><span></span><span></span><span></span></div>
   <main class="login-card">
-    <a class="brand login-brand" href="/" aria-label="SSH Monitor"><span class="brand-mark" aria-hidden="true">&gt;_</span><span>ssh<span class="brand-light">monitor</span></span></a>
+    <div class="login-header"><a class="brand login-brand" href="/" aria-label="SSH Monitor"><span class="brand-mark" aria-hidden="true">&gt;_</span><span>ssh<span class="brand-light">monitor</span></span></a><button id="theme-toggle" class="button button-muted" type="button" aria-label="Ganti tema">Tema terang</button></div>
     <p class="eyebrow">AKSES APLIKASI</p>
     <h1>Masuk</h1>
     <p class="login-description">Masuk dengan akun yang telah dibuat administrator.</p>
@@ -26,4 +27,3 @@
   <script src="/static/login.js" defer></script>
 </body>
 </html>
-

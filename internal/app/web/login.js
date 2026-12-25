@@ -1,5 +1,20 @@
 const loginForm = document.querySelector("#login-form");
 const loginError = document.querySelector("#login-error");
+const themeToggleButton = document.querySelector("#theme-toggle");
+
+function updateThemeToggle() {
+  const isLight = document.documentElement.dataset.theme === "light";
+  themeToggleButton.textContent = isLight ? "Tema gelap" : "Tema terang";
+  themeToggleButton.setAttribute("aria-label", isLight ? "Ganti ke tema gelap" : "Ganti ke tema terang");
+}
+
+themeToggleButton.addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem("sshmonitor.theme", theme); } catch {}
+  updateThemeToggle();
+});
+updateThemeToggle();
 
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -22,4 +37,3 @@ loginForm.addEventListener("submit", async (event) => {
     submit.disabled = false;
   }
 });
-

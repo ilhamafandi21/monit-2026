@@ -38,6 +38,7 @@ const dbConsoleModule = document.querySelector("#db-console-module");
 const adminModule = document.querySelector("#admin-module");
 const currentUserLabel = document.querySelector("#current-user-name");
 const logoutButton = document.querySelector("#logout-button");
+const themeToggleButton = document.querySelector("#theme-toggle");
 const urlList = document.querySelector("#url-list");
 const loadURLsButton = document.querySelector("#load-urls");
 const saveURLsButton = document.querySelector("#save-urls");
@@ -72,6 +73,20 @@ let latestRunAt = null;
 let latestRunWorkspaceId = null;
 let latestRunGeneration = 0;
 window.currentUser = null;
+
+function updateThemeToggle() {
+  const isLight = document.documentElement.dataset.theme === "light";
+  themeToggleButton.textContent = isLight ? "Tema gelap" : "Tema terang";
+  themeToggleButton.setAttribute("aria-label", isLight ? "Ganti ke tema gelap" : "Ganti ke tema terang");
+}
+
+themeToggleButton.addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem("sshmonitor.theme", theme); } catch {}
+  updateThemeToggle();
+});
+updateThemeToggle();
 
 async function request(path, options = {}) {
   const { workspaceId = activeWorkspaceId, ...fetchOptions } = options;
@@ -870,9 +885,9 @@ moduleTabs.forEach((tab) => {
       item.classList.toggle("active", active);
       item.setAttribute("aria-pressed", String(active));
     });
+    document.title = `${tab.textContent.trim()} - SSH Monitor`;
     if (activeModule === "url-checker-module") loadURLChecker();
     if (activeModule === "db-console-module") loadDBConnections();
-    document.title = `${tab.textContent.trim()} - SSH Monitor`;
     if (activeModule === "admin-module") loadAdminUsers();
   });
 });
@@ -1115,4 +1130,3 @@ copyURLErrorsButton.addEventListener("click", () => {
   });
   if (lines.length) copyURLText(lines.join("\n"), `${lines.length} URL gagal beserta error disalin.`);
 });
-
