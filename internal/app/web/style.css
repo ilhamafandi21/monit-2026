@@ -625,19 +625,19 @@ code { color: #a4d8af; font: 10px var(--mono); }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #edf3f7;
-  --panel: #ffffff;
-  --panel-raised: #f7fafc;
-  --line: #d4dfe7;
-  --muted: #63727e;
-  --text: #1a2b38;
-  --green: #167b53;
-  --green-dark: #e2f3e9;
-  --red: #bd403b;
+  --bg: #e8f4ff;
+  --panel: #f7fbff;
+  --panel-raised: #e0f0ff;
+  --line: #b9d6ed;
+  --muted: #000;
+  --text: #000;
+  --green: #126ba0;
+  --green-dark: #d8eeff;
+  --red: #b42318;
 }
 html[data-theme="light"] body {
-  color: var(--text);
-  background: radial-gradient(ellipse at 16% 4%, #e0f1ed, transparent 34rem), radial-gradient(ellipse at 85% 12%, #e1eafa, transparent 38rem), #edf3f7;
+  color: #000;
+  background: radial-gradient(ellipse at 15% 2%, #d7efff, transparent 34rem), radial-gradient(ellipse at 86% 12%, #e0eaff, transparent 38rem), #e8f4ff;
 }
 html[data-theme="light"] .night-scene,
 html[data-theme="light"] .space-comets { display: none; }
@@ -783,3 +783,57 @@ html[data-theme="light"] .profile-command textarea,
 html[data-theme="light"] .sql-editor { color: #174d37; }
 html[data-theme="light"] .admin-role,
 html[data-theme="light"] .user-role { border-color: #b7d8c2; background: #edf8f0; color: #176642; }
+
+html[data-theme="light"] body * { color: #000 !important; }
+html[data-theme="light"] .panel,
+html[data-theme="light"] .connection-panel,
+html[data-theme="light"] .run-panel,
+html[data-theme="light"] .output-card,
+html[data-theme="light"] .result-card,
+html[data-theme="light"] .history-empty,
+html[data-theme="light"] .admin-user-card,
+html[data-theme="light"] .db-connection-toolbar,
+html[data-theme="light"] .db-connection-card,
+html[data-theme="light"] .sql-query-tab-item,
+html[data-theme="light"] .sql-query-panel,
+html[data-theme="light"] .login-card,
+html[data-theme="light"] .profile-editor,
+html[data-theme="light"] .add-form { border-color: #b9d6ed; background: rgba(247, 251, 255, .96); }
+html[data-theme="light"] .connection-row,
+html[data-theme="light"] .connection-chip,
+html[data-theme="light"] .workspace-item { border-color: #b9d6ed; background: #f3f9ff; }
+html[data-theme="light"] .workspace-item.active,
+html[data-theme="light"] .module-tab.active,
+html[data-theme="light"] .module-tab:hover { border-color: #8ec7ec; background: #d9efff; }
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] textarea,
+html[data-theme="light"] select,
+html[data-theme="light"] #url-list,
+html[data-theme="light"] .sql-editor,
+html[data-theme="light"] .sql-query-name,
+html[data-theme="light"] .sql-result-filter { border-color: #a9cce5; background: #fafdff; color: #000; }
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder { color: #303b44 !important; }
+html[data-theme="light"] .button-muted,
+html[data-theme="light"] .url-more-menu summary,
+html[data-theme="light"] .db-icon-button { border-color: #a9cce5; background: #e3f2ff; color: #000; }
+html[data-theme="light"] .button-muted:hover,
+html[data-theme="light"] .db-icon-button:hover { border-color: #77b5df; background: #d4ecff; }
+html[data-theme="light"] .button-primary { border-color: #70b5df; background: #b9e2ff; color: #000; }
+html[data-theme="light"] .button-primary:hover:not(:disabled) { background: #a6d8fb; }
+html[data-theme="light"] .brand-mark { border-color: #8dbfe0; background: #deefff; }
+html[data-theme="light"] .topbar,
+html[data-theme="light"] .module-menu,
+html[data-theme="light"] .workspace-menu,
+html[data-theme="light"] .run-footer { border-color: #b9d6ed; }
+html[data-theme="light"] .url-status.success,
+html[data-theme="light"] .db-connection-run-line.success { color: #075d3a !important; }
+html[data-theme="light"] .url-status.failure,
+html[data-theme="light"] .db-connection-run-line.failure,
+html[data-theme="light"] .login-error,
+html[data-theme="light"] .result-error { color: #9f1d16 !important; }
+html[data-theme="light"] .sql-result-table th,
+html[data-theme="light"] .sql-result-filter-row th { border-color: #b9d6ed; background: #d8ecfb; }
+html[data-theme="light"] .sql-result-table td { border-color: #cbddea; }
+html[data-theme="light"] .toast { border-color: #a9cce5; background: #f5fbff; }
+html[data-theme="light"] .login-page { background: radial-gradient(circle at 50% 25%, #d8eeff, transparent 42%), #e8f4ff; }
