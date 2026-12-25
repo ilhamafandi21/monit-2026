@@ -119,7 +119,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
+	if !isPagePath(r.URL.Path) {
 		http.NotFound(w, r)
 		return
 	}
@@ -137,6 +137,15 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeFileFS(w, r, webFiles, "web/index.html")
+}
+
+func isPagePath(path string) bool {
+	switch path {
+	case "/", "/monitoring-ssh", "/url-checker", "/dbeaver-connection", "/manajemen-user":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Server) workspaceID(w http.ResponseWriter, r *http.Request) (string, bool) {

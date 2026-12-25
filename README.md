@@ -1,114 +1,117 @@
 # SSH Monitor
 
-A lightweight Go web app for organizing SSH servers into workspaces and running their saved commands.
+Aplikasi web Go ringan untuk mengelola server SSH dalam workspace dan menjalankan perintah yang tersimpan.
 
-## Requirements
+## Persyaratan
 
-- Docker Desktop with Docker Compose, or Go 1.22+ and PostgreSQL 17+
-- OpenSSH client and `sshpass` available to the app
-- Server host keys already trusted in `known_hosts`
+- Docker Desktop dengan Docker Compose, atau Go 1.22+ dan PostgreSQL 17+
+- OpenSSH client dan `sshpass` tersedia untuk aplikasi
+- Kunci host server sudah dipercaya dan tercatat di `known_hosts`
 
-## Run with Docker Compose
+## Menjalankan dengan Docker Compose
 
-1. Copy the example environment file and edit it:
+1. Salin berkas konfigurasi lingkungan contoh, lalu sesuaikan isinya:
 
    ```powershell
    Copy-Item .env.example .env
    ```
 
-2. Set a strong `POSTGRES_PASSWORD` and set `SSH_DIR` to the directory containing your `known_hosts` file. Keep `.env` private; it is excluded from Git.
+2. Atur `POSTGRES_PASSWORD` dengan kata sandi yang kuat. Atur `SSH_DIR` ke direktori yang berisi berkas `known_hosts`. Jaga kerahasiaan `.env`; berkas ini tidak disertakan di Git.
 
-   On first launch, the app adds an administrator to the existing PostgreSQL database without deleting existing tables or data. Set `ADMIN_INITIAL_USERNAME` and `ADMIN_INITIAL_PASSWORD` in `.env` to choose the first login. If no initial password is set, the app generates a five-character password and prints it once in the app logs (`docker compose logs app`). Passwords are limited to five characters and have no complexity requirements.
+   Saat pertama kali dijalankan, aplikasi menambahkan akun administrator ke database PostgreSQL yang sudah ada tanpa menghapus tabel atau data. Atur `ADMIN_INITIAL_USERNAME` dan `ADMIN_INITIAL_PASSWORD` di `.env` untuk menentukan akun administrator pertama. Jika kata sandi awal tidak diisi, aplikasi membuat kata sandi lima karakter dan menampilkannya satu kali di log aplikasi (`docker compose logs app`). Kata sandi dibatasi hingga lima karakter tanpa persyaratan kompleksitas.
 
-3. Start the app and database:
+3. Jalankan aplikasi dan database:
 
    ```powershell
    docker compose up -d --build
    ```
 
-4. Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
+4. Buka [http://127.0.0.1:8080](http://127.0.0.1:8080). Setiap halaman juga memiliki URL langsung:
+   - Monitoring SSH: `http://127.0.0.1:8080/monitoring-ssh`
+   - URL Checker: `http://127.0.0.1:8080/url-checker`
+   - DBeaver Connection: `http://127.0.0.1:8080/dbeaver-connection`
+   - Manajemen User: `http://127.0.0.1:8080/manajemen-user` (khusus administrator)
 
-Sign in with the initial administrator account. Administrators can create users, assign Monitoring SSH, URL Checker, and DBeaver Connection access, and manage administrator accounts. User passwords are stored as salted PBKDF2 hashes. Login sessions use an HTTP-only cookie and expire after 12 hours.
+Masuk menggunakan akun administrator awal. Administrator dapat membuat pengguna, memberikan akses ke Monitoring SSH, URL Checker, dan DBeaver Connection, serta mengelola akun administrator. Kata sandi pengguna disimpan sebagai hash PBKDF2 dengan salt. Sesi login menggunakan cookie HTTP-only dan berakhir setelah 12 jam.
 
-Each user's workspaces, SSH connections and history, saved URL list and history, and Oracle connections and queries are isolated by owner. Existing module configuration is assigned to the first administrator during the additive migration. Administrators can edit a user's password in **Manajemen User**; newly set passwords may contain any characters and are limited to five characters.
+Workspace, koneksi SSH beserta riwayatnya, daftar URL tersimpan beserta riwayatnya, serta koneksi dan kueri Oracle milik setiap pengguna dipisahkan. Saat migrasi aditif, konfigurasi modul yang sudah ada diberikan kepada administrator pertama. Administrator dapat mengubah kata sandi pengguna melalui **Manajemen User**. Kata sandi baru dapat berisi karakter apa pun dan dibatasi hingga lima karakter.
 
-The app listens on host loopback only. To use a different local port, set `APP_PORT` in `.env`. Rebuild after changing the application source:
+Aplikasi hanya menerima koneksi lokal dari komputer host. Untuk mengganti port lokal, atur `APP_PORT` di `.env`. Bangun ulang aplikasi setelah mengubah kode sumber:
 
 ```powershell
 docker compose up -d --build app
 ```
 
-## Workspaces
+## Workspace
 
-- The workspace menu is below the SSH Monitor header. Select a workspace to open its connections, input form, run output, and history.
-- Select **+ Workspace**, enter a title, and the new empty workspace opens. Add SSH connections there with **Create**.
-- Use **Edit** on a workspace to change its title.
-- Workspace buttons wrap onto additional rows when they run out of horizontal space.
-- Each workspace has its own **Run** button. It runs every connection saved in that workspace; while it runs, the button changes to **Cancel**.
-- Use the **X** button on a workspace to delete it. Confirming deletes that workspace's connections and check history permanently. The default workspace can also be deleted.
-- **Run All** runs every workspace. It changes to **Cancel All** while the operation is active.
-- The **Run** button in the connection panel runs only the selected connections in the open workspace. It also changes to **Cancel** while running.
-- Run output shows the run date and time beside its heading and each server result. Use the refresh icon on an output card to run that server again and add a new history entry.
-- Connections, saved commands, and run history are isolated by workspace. The selected workspace is remembered in this browser.
-- Existing connections and history are assigned to **Default workspace** automatically during the database migration.
+- Menu workspace berada di bawah header SSH Monitor. Pilih workspace untuk membuka koneksi, formulir, hasil pemeriksaan, dan riwayatnya.
+- Pilih **+ Workspace**, masukkan judul, lalu workspace kosong akan terbuka. Tambahkan koneksi SSH di sana dengan memilih **Create**.
+- Pilih **Edit** pada workspace untuk mengubah judulnya.
+- Tombol workspace akan tersusun ke baris berikutnya jika ruang horizontal tidak cukup.
+- Setiap workspace memiliki tombol **Run** sendiri. Tombol ini menjalankan semua koneksi tersimpan di workspace tersebut. Saat proses berjalan, tombol berubah menjadi **Cancel**.
+- Pilih tombol **X** pada workspace untuk menghapusnya. Setelah dikonfirmasi, semua koneksi dan riwayat pemeriksaan workspace itu akan dihapus secara permanen. Workspace bawaan juga dapat dihapus.
+- **Run All** menjalankan semua workspace. Selama proses berlangsung, tombol berubah menjadi **Cancel All**.
+- Tombol **Run** pada panel koneksi hanya menjalankan koneksi terpilih di workspace yang sedang dibuka. Saat berjalan, tombol berubah menjadi **Cancel**.
+- Hasil menampilkan tanggal dan waktu proses di samping judul serta setiap hasil server. Gunakan ikon segarkan pada kartu hasil untuk menjalankan ulang pemeriksaan server tersebut dan menambahkan entri riwayat.
+- Koneksi, perintah tersimpan, dan riwayat pemeriksaan dipisahkan per workspace. Workspace terpilih diingat di browser ini.
+- Saat migrasi database, koneksi dan riwayat yang sudah ada otomatis dimasukkan ke **Default workspace**.
 
 ## URL Checker
 
-- Open **URL Checker** from the module menu.
-- Enter one HTTP or HTTPS URL per line. Choose **Load** to restore the saved list; **Simpan URL** is under the three-dot menu.
-- Choose **Jalankan pemeriksaan** to check up to 100 URLs concurrently (10 at a time). Each request has a 10-second timeout.
-- The latest run time appears beside the module title. URL history is paginated in groups of 15 and can be deleted by age or entirely.
+- Buka **URL Checker** dari menu modul.
+- Masukkan satu URL HTTP atau HTTPS di setiap baris. Pilih **Load** untuk memuat daftar tersimpan. Tombol **Simpan URL** ada di menu tiga titik.
+- Pilih **Jalankan pemeriksaan** untuk memeriksa hingga 100 URL secara bersamaan, dengan maksimal 10 URL diproses sekaligus. Setiap permintaan memiliki batas waktu 10 detik.
+- Waktu pemeriksaan terbaru ditampilkan di samping judul modul. Riwayat URL ditampilkan per halaman sebanyak 15 entri dan dapat dihapus berdasarkan usia atau seluruhnya.
 
 ## DBeaver Connection
 
-- Add Oracle, PostgreSQL, or MySQL connections with their host, port, database or service name, username, and password.
-- Passwords use the same encrypted credential store as SSH passwords. Edit a connection and leave its password blank to keep the saved password.
-- Each saved connection has one or more named SQL editors. Add, rename, save, run, or delete individual queries without changing other queries on that connection.
-- Queries have a 30-second timeout; displayed results are capped at 200 rows, 50 columns, and 1 MiB. The application container must be able to reach each target database.
+- Tambahkan koneksi Oracle, PostgreSQL, atau MySQL dengan mengisi host, port, database atau nama layanan, nama pengguna, dan kata sandi.
+- Kata sandi menggunakan penyimpanan kredensial terenkripsi yang sama dengan kata sandi SSH. Saat mengedit koneksi, biarkan kolom kata sandi kosong untuk mempertahankan kata sandi tersimpan.
+- Setiap koneksi dapat memiliki satu atau beberapa editor SQL bernama. Tambahkan, ubah nama, simpan, jalankan, atau hapus kueri secara terpisah tanpa mengubah kueri lain pada koneksi tersebut.
+- Kueri memiliki batas waktu 30 detik. Hasil dibatasi hingga 200 baris, 50 kolom, dan 1 MiB. Container aplikasi harus dapat menjangkau setiap database tujuan.
 
-## Connections and SSH commands
+## Koneksi dan perintah SSH
 
-To add a server, enter its IPv4 address, SSH username, password, port, and command, then choose **Tambah server**. **Test Connection** checks SSH access using the current host, username, password, and port without creating a saved connection.
+Untuk menambahkan server, masukkan alamat IPv4, nama pengguna SSH, kata sandi, port, dan perintah, lalu pilih **Tambah server**. **Test Connection** memeriksa akses SSH menggunakan host, nama pengguna, kata sandi, dan port saat ini tanpa menyimpan koneksi.
 
-Use the clone icon on a connection to prefill the new-connection form with its host, username, port, and command. The password field is cleared so you can enter the credentials for the new connection.
+Gunakan ikon duplikat pada koneksi untuk mengisi formulir koneksi baru dengan host, nama pengguna, port, dan perintah dari koneksi tersebut. Kolom kata sandi dikosongkan agar Anda dapat memasukkan kredensial untuk koneksi baru.
 
-The connection edit panel contains all fields: IP address, username, password, SSH port, and command. Opening the editor loads the saved password into its password field; use the eye icon to show or hide it. Clear the field to keep the current password unchanged. Use **Batal** to close the add or edit form without saving its changes.
+Panel edit koneksi berisi semua kolom: alamat IP, nama pengguna, kata sandi, port SSH, dan perintah. Saat editor dibuka, kata sandi tersimpan dimuat ke kolom kata sandi; gunakan ikon mata untuk menampilkan atau menyembunyikannya. Kosongkan kolom tersebut agar kata sandi saat ini tetap digunakan. Pilih **Batal** untuk menutup formulir tambah atau edit tanpa menyimpan perubahan.
 
-SSH passwords are encrypted before being stored in PostgreSQL. The encryption key is generated automatically and stored in the persistent `app_data` Docker volume. Preserve this volume together with `postgres_data` when backing up or moving the installation. Losing the key makes saved passwords unreadable.
+Kata sandi SSH dienkripsi sebelum disimpan di PostgreSQL. Kunci enkripsi dibuat otomatis dan disimpan di volume Docker persisten `app_data`. Simpan volume ini bersama `postgres_data` saat mencadangkan atau memindahkan instalasi. Jika kunci hilang, kata sandi tersimpan tidak dapat dibaca.
 
-OpenSSH enforces strict host-key checking. Add and verify server host keys in the mounted `known_hosts` file before connecting. Each connection command is sent to its configured SSH server as entered. Commands have a 15-second timeout; up to five connections run concurrently per workspace run.
+OpenSSH menerapkan pemeriksaan kunci host secara ketat. Tambahkan dan verifikasi kunci host server di berkas `known_hosts` yang dipasang sebelum membuat koneksi. Setiap perintah koneksi dikirim ke server SSH sesuai isinya. Perintah memiliki batas waktu 15 detik; maksimal lima koneksi dijalankan bersamaan dalam setiap proses workspace.
 
-Run output and errors are stored in PostgreSQL history, displayed 15 rows per page. Use the previous and next controls to browse additional entries. The history toolbar can delete entries from the last hour, today (Asia/Bangkok), the last 3 or 7 days, or the entire active workspace history. Protect the database volume and its backups accordingly.
+Hasil dan galat proses disimpan di riwayat PostgreSQL dan ditampilkan 15 entri per halaman. Gunakan tombol sebelumnya dan berikutnya untuk melihat entri lain. Toolbar riwayat dapat menghapus entri dari satu jam terakhir, hari ini (Asia/Bangkok), 3 atau 7 hari terakhir, atau seluruh riwayat workspace aktif. Lindungi volume database beserta cadangannya.
 
-## Stop and data
+## Menghentikan aplikasi dan mengelola data
 
-Stop containers while preserving data:
+Hentikan container tanpa menghapus data:
 
 ```powershell
 docker compose down
 ```
 
-Delete both persistent Docker volumes and all stored connections, passwords, workspace data, and history:
+Hapus kedua volume Docker persisten beserta semua koneksi, kata sandi, data workspace, dan riwayat:
 
 ```powershell
 docker compose down -v
 ```
 
-## Run without Docker
+## Menjalankan tanpa Docker
 
-Configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, and `DB_SSLMODE`, then run:
+Atur `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, dan `DB_SSLMODE`, lalu jalankan:
 
 ```powershell
 go run ./cmd/monitor
 ```
 
-The default address is `http://127.0.0.1:8080`. Set `SSHMONITOR_ADDR` to override it. PostgreSQL must be available, and both `ssh` and `sshpass` must be in `PATH`.
+Alamat bawaan adalah `http://127.0.0.1:8080`. Gunakan `SSHMONITOR_ADDR` untuk mengubahnya. PostgreSQL harus tersedia, dan `ssh` serta `sshpass` harus ada di `PATH`.
 
-## Project layout
+## Struktur proyek
 
-- `cmd/monitor`: application entry point
-- `internal/app`: HTTP API, workspace handling, and embedded web UI
-- `internal/sshcheck`: SSH validation and command execution
-- `internal/storage`: PostgreSQL persistence and schema migration
-- `Dockerfile`: multi-stage image build and non-root runtime
-
+- `cmd/monitor`: titik masuk aplikasi
+- `internal/app`: API HTTP, pengelolaan workspace, dan UI web yang disertakan di aplikasi
+- `internal/sshcheck`: validasi SSH dan eksekusi perintah
+- `internal/storage`: penyimpanan PostgreSQL dan migrasi skema
+- `Dockerfile`: build image multi-tahap dan runtime non-root

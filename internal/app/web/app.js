@@ -25,6 +25,13 @@ const createWorkspaceButton = document.querySelector("#create-workspace");
 const runAllButton = document.querySelector("#run-all-button");
 const cancelCreateButton = document.querySelector("#cancel-create");
 const moduleTabs = [...document.querySelectorAll(".module-tab")];
+const pageModuleRoutes = {
+  "/monitoring-ssh": "ssh-module",
+  "/url-checker": "url-checker-module",
+  "/dbeaver-connection": "db-console-module",
+  "/manajemen-user": "admin-module",
+};
+const modulePageRoutes = Object.fromEntries(Object.entries(pageModuleRoutes).map(([path, module]) => [module, path]));
 const sshModule = document.querySelector("#ssh-module");
 const urlCheckerModule = document.querySelector("#url-checker-module");
 const dbConsoleModule = document.querySelector("#db-console-module");
@@ -72,7 +79,7 @@ async function request(path, options = {}) {
     ...fetchOptions,
     headers: { "Content-Type": "application/json", ...fetchOptions.headers, "X-Workspace-ID": workspaceId },
   });
-  if (response.status === 401 && window.location.pathname === "/") {
+  if (response.status === 401) {
     window.location.assign("/");
     throw new Error("Sesi berakhir. Silakan login kembali.");
   }
@@ -853,6 +860,8 @@ moduleTabs.forEach((tab) => {
   tab.addEventListener("click", () => {
     if (tab.hidden) return;
     const activeModule = tab.dataset.module;
+    const pagePath = modulePageRoutes[activeModule];
+    if (pagePath && window.location.pathname !== pagePath) window.history.pushState({}, "", pagePath);
     [sshModule, urlCheckerModule, dbConsoleModule, adminModule].forEach((section) => {
       section.hidden = section.id !== activeModule;
     });
@@ -863,8 +872,15 @@ moduleTabs.forEach((tab) => {
     });
     if (activeModule === "url-checker-module") loadURLChecker();
     if (activeModule === "db-console-module") loadDBConnections();
+    document.title = `${tab.textContent.trim()} - SSH Monitor`;
     if (activeModule === "admin-module") loadAdminUsers();
   });
+});
+
+window.addEventListener("popstate", () => {
+  const module = pageModuleRoutes[window.location.pathname] || "ssh-module";
+  const tab = moduleTabs.find((item) => item.dataset.module === module && !item.hidden);
+  if (tab) tab.click();
 });
 
 logoutButton.addEventListener("click", async () => {
@@ -893,10 +909,12 @@ async function initializeAuthenticatedApp() {
       if (tab.hasAttribute("data-admin-only")) tab.hidden = !user.isAdmin;
       else tab.hidden = !user.isAdmin && !(user.modules || []).includes(moduleGrantByID[tab.dataset.module]);
     }
-    const firstTab = moduleTabs.find((tab) => !tab.hidden);
-    if (!firstTab) return;
-    firstTab.click();
-    if (firstTab.dataset.module === "ssh-module") {
+    const defaultTab = moduleTabs.find((tab) => !tab.hidden);
+    if (!defaultTab) return;
+    const requestedModule = pageModuleRoutes[window.location.pathname];
+    const activeTab = moduleTabs.find((tab) => !tab.hidden && tab.dataset.module === requestedModule) || defaultTab;
+    activeTab.click();
+    if (activeTab.dataset.module === "ssh-module") {
       await loadWorkspaces();
       await Promise.all([loadConnections(), loadHistory()]);
     }
@@ -948,7 +966,7 @@ function renderURLHistory(entries) {
 function renderURLRows(container, entries) {
   container.replaceChildren();
   const orderedEntries = [...entries].sort((left, right) => Number(left.success) - Number(right.success));
-  for (const entry of orderedEntries) {
+  for (const [index, entry] of orderedEntries.entries()) {
     const card = document.createElement("article");
     card.className = `result-card${entry.success ? " success" : " failure"}`;
     addText(card, "span", "result-indicator", "");
@@ -959,7 +977,7 @@ function renderURLRows(container, entries) {
     link.href = entry.url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = entry.url;
+    link.textContent = `${index + 1}. ${entry.url}`;
     name.append(link);
     const status = entry.statusCode ? `HTTP ${entry.statusCode}` : "Gagal terhubung";
     addText(name, "span", `url-status ${entry.success ? "success" : "failure"}`, entry.error || status);
