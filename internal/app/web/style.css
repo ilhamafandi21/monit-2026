@@ -21,12 +21,9 @@ body {
   position: relative;
   isolation: isolate;
   background:
-    radial-gradient(ellipse 6rem 1.3rem at 80% 34%, transparent 57%, rgba(138, 194, 232, .2) 60%, transparent 68%),
-    radial-gradient(circle at 80% 34%, rgba(193, 222, 244, .42) 0 1px, rgba(88, 139, 174, .34) 10px, rgba(31, 57, 86, .74) 2.6rem, transparent 2.75rem),
-    radial-gradient(ellipse at 22% 55%, rgba(105, 58, 150, .17), transparent 25rem),
-    radial-gradient(ellipse at 72% 63%, rgba(35, 103, 132, .14), transparent 28rem),
-    radial-gradient(ellipse at 78% 14%, rgba(48, 64, 123, .16), transparent 31rem),
-    radial-gradient(ellipse at 18% 32%, rgba(32, 89, 61, .16), transparent 34rem),
+    radial-gradient(ellipse at 20% 10%, rgba(25, 125, 102, .2), transparent 35rem),
+    radial-gradient(ellipse at 70% 18%, rgba(53, 76, 150, .22), transparent 34rem),
+    radial-gradient(ellipse at 48% 4%, rgba(78, 53, 143, .12), transparent 28rem),
     var(--bg);
   color: var(--text);
   font-family: var(--sans);
@@ -92,6 +89,72 @@ body::after {
   animation: starfall 43s linear infinite, starglimmer 4.1s ease-in-out infinite alternate;
   animation-delay: -31s, -2.2s;
 }
+.night-scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.night-aurora { position: absolute; inset: 0 0 38vh; overflow: hidden; }
+.night-aurora span {
+  position: absolute;
+  top: -12vh;
+  width: 72vw;
+  height: 58vh;
+  opacity: .58;
+  filter: blur(13px);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 91% 37%, 81% 100%, 70% 26%, 60% 100%, 49% 34%, 38% 100%, 27% 22%, 16% 100%, 7% 35%, 0 100%);
+  background: linear-gradient(112deg, transparent 4%, rgba(49, 221, 174, .06) 23%, rgba(58, 220, 171, .24) 43%, rgba(94, 162, 230, .2) 57%, rgba(132, 91, 215, .11) 72%, transparent 96%);
+  animation: aurora-flow 21s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+.night-aurora span:nth-child(1) { left: -17vw; transform: rotate(-9deg); }
+.night-aurora span:nth-child(2) { top: -20vh; left: 30vw; width: 84vw; opacity: .4; animation-duration: 27s; animation-delay: -12s; }
+.night-aurora span:nth-child(3) { top: -8vh; left: 56vw; width: 60vw; opacity: .34; animation-duration: 32s; animation-delay: -18s; }
+.night-ocean {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 42vh;
+  overflow: hidden;
+  border-top: 1px solid rgba(102, 216, 222, .3);
+  background: linear-gradient(180deg, rgba(14, 72, 87, .38), #092536 24%, #061827 66%, #020a13);
+}
+.night-ocean i {
+  position: absolute;
+  left: -34%;
+  width: 168%;
+  height: 16vh;
+  border-top: 1px solid rgba(142, 231, 231, .2);
+  border-radius: 50%;
+  opacity: .72;
+  animation: ocean-wave 13s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.night-ocean i:nth-child(1) { top: -8vh; }
+.night-ocean i:nth-child(2) { top: 3vh; left: -19%; opacity: .42; animation-duration: 17s; animation-delay: -8s; }
+.night-ocean i:nth-child(3) { top: 14vh; left: -43%; opacity: .3; animation-duration: 22s; animation-delay: -13s; }
+.night-ocean i.ocean-glint {
+  top: 0;
+  left: 53%;
+  width: 18vw;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  opacity: .48;
+  filter: blur(9px);
+  background: linear-gradient(90deg, transparent, rgba(90, 219, 202, .13), rgba(126, 197, 235, .18), transparent);
+  animation: water-glimmer 5s ease-in-out infinite alternate;
+  will-change: opacity, transform;
+}
+@keyframes aurora-flow {
+  from { transform: translate3d(-3vw, 0, 0) rotate(-8deg) scaleX(.96); opacity: .28; }
+  to { transform: translate3d(5vw, 4vh, 0) rotate(5deg) scaleX(1.08); opacity: .78; }
+}
+@keyframes ocean-wave {
+  from { transform: translate3d(-3vw, 0, 0) scaleY(.86); }
+  to { transform: translate3d(4vw, 1.5vh, 0) scaleY(1.12); }
+}
+@keyframes water-glimmer {
+  from { opacity: .16; transform: translateX(-2vw); }
+  to { opacity: .7; transform: translateX(2vw); }
+}
 @keyframes starfall {
   from { transform: translate3d(0, -12vh, 0); }
   to { transform: translate3d(0, 112vh, 0); }
@@ -121,7 +184,7 @@ body::after {
   100% { opacity: 0; transform: translate3d(-24vw, 32vh, 0) rotate(24deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  body::before, body::after, .space-comets span { animation: none; }
+  body::before, body::after, .space-comets span, .night-aurora span, .night-ocean i { animation: none; }
 }
 
 button, input, select { font: inherit; }
