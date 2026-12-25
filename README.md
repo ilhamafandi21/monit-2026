@@ -30,6 +30,7 @@ Aplikasi web Go ringan untuk mengelola server SSH dalam workspace dan menjalanka
    - Monitoring SSH: `http://127.0.0.1:8080/monitoring-ssh`
    - URL Checker: `http://127.0.0.1:8080/url-checker`
    - DBeaver Connection: `http://127.0.0.1:8080/dbeaver-connection`
+   - Report: `http://127.0.0.1:8080/report`
    - Manajemen User: `http://127.0.0.1:8080/manajemen-user` (khusus administrator)
 
 Masuk menggunakan akun administrator awal. Administrator dapat membuat pengguna, memberikan akses ke Monitoring SSH, URL Checker, dan DBeaver Connection, serta mengelola akun administrator. Kata sandi pengguna disimpan sebagai hash PBKDF2 dengan salt. Sesi login menggunakan cookie HTTP-only dan berakhir setelah 12 jam.
@@ -62,6 +63,13 @@ docker compose up -d --build app
 - Masukkan satu URL HTTP atau HTTPS di setiap baris. Pilih **Load** untuk memuat daftar tersimpan. Tombol **Simpan URL** ada di menu tiga titik.
 - Pilih **Jalankan pemeriksaan** untuk memeriksa hingga 100 URL secara bersamaan, dengan maksimal 10 URL diproses sekaligus. Setiap permintaan memiliki batas waktu 10 detik.
 - Waktu pemeriksaan terbaru ditampilkan di samping judul modul. Riwayat URL ditampilkan per halaman sebanyak 15 entri dan dapat dihapus berdasarkan usia atau seluruhnya.
+
+## Report
+
+- Buka **Report** untuk melihat pohon koneksi SSH yang dikelompokkan berdasarkan workspace, URL tersimpan, dan kueri database yang dikelompokkan berdasarkan koneksi.
+- Centang item yang ingin dijalankan, lalu pilih **Run pilihan**. Pemeriksaan SSH dan URL memakai proses modul masing-masing; kueri database terpilih dijalankan satu per satu.
+- Setiap hasil ditampilkan sebagai kartu report. Seret kartu untuk mengubah urutannya; tata letak disimpan di browser untuk pengguna saat ini.
+- Administrator dapat memberikan akses **Report** melalui **Manajemen User**. Pengguna juga memerlukan akses ke modul sumber yang ingin disertakan.
 
 ## DBeaver Connection
 

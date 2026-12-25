@@ -32,6 +32,7 @@ var moduleNames = map[string]string{
 	"monitoring-ssh":     "Monitoring SSH",
 	"url-checker":        "URL Checker",
 	"dbeaver-connection": "DBeaver Connection",
+	"report":             "Report",
 }
 
 type authContextKey struct{}
@@ -446,4 +447,3 @@ func normalizeModules(modules []string) []string {
 	}
 	return result
 }
-
