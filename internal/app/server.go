@@ -94,7 +94,10 @@ func New(db *storage.Store) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load web assets: %w", err)
 	}
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFiles))))
+	mux.Handle("/static/", http.StripPrefix("/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.FileServer(http.FS(staticFiles)).ServeHTTP(w, r)
+	})))
 	mux.HandleFunc("/api/connections", server.handleConnections)
 	mux.HandleFunc("/api/connections/", server.handleConnection)
 	mux.HandleFunc("/api/workspaces", server.handleWorkspaces)
@@ -131,6 +134,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	if _, err := s.userFromRequest(r); err != nil {
 		if !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, errMissingSession) {
 			http.Error(w, "could not validate login session", http.StatusInternalServerError)

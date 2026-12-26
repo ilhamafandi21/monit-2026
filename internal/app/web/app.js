@@ -928,9 +928,11 @@ async function initializeAuthenticatedApp() {
     if (!defaultTab) return;
     const requestedModule = pageModuleRoutes[window.location.pathname];
     const activeTab = moduleTabs.find((tab) => !tab.hidden && tab.dataset.module === requestedModule) || defaultTab;
+    if (moduleTabs.some((tab) => tab.dataset.module === "ssh-module" && !tab.hidden)) {
+      await loadWorkspaces();
+    }
     activeTab.click();
     if (activeTab.dataset.module === "ssh-module") {
-      await loadWorkspaces();
       await Promise.all([loadConnections(), loadHistory()]);
     }
   } catch (error) {
