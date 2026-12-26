@@ -608,11 +608,13 @@ code { color: #a4d8af; font: 10px var(--mono); }
 .login-card h1 { color: #e5eee7; font-size: 28px; letter-spacing: -.6px; }
 .login-description { margin: 9px 0 22px; color: #89968f; font-size: 12px; }
 .login-form { display: grid; gap: 15px; }
+.login-form[hidden] { display: none; }
 .login-form label { display: grid; gap: 7px; color: #aab7af; font-size: 11px; }
 .login-form input { height: 39px; padding: 0 11px; border: 1px solid #303c37; border-radius: 7px; outline: 0; background: #0d1311; color: #e2ebe5; }
 .login-form input:focus { border-color: #739c7f; }
 .login-form .button { width: 100%; margin-top: 4px; }
 .login-error { margin: 0; color: #ff9a9a; font-size: 11px; }
+.login-success { margin: 0 0 14px; color: #81c995; font-size: 11px; }
 .login-footer { margin: 20px 0 0; color: #718079; font-size: 10px; line-height: 1.5; }
 
 @media (max-width: 600px) {
@@ -758,6 +760,7 @@ html[data-theme="light"] .url-status.failure,
 html[data-theme="light"] .db-connection-run-line.failure,
 html[data-theme="light"] .login-error,
 html[data-theme="light"] .result-error { color: #b83232; }
+html[data-theme="light"] .login-success { color: #188038; }
 html[data-theme="light"] .sql-result-table-wrap { border-color: #cbd8e1; }
 html[data-theme="light"] .sql-result-table th,
 html[data-theme="light"] .sql-result-filter-row th { border-color: #cbd8e1; background: #e7eff4; color: #29404d; }

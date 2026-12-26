@@ -30,24 +30,10 @@ func main() {
 	}
 	defer store.Close()
 
-	adminPassword := os.Getenv("ADMIN_INITIAL_PASSWORD")
-	generatedAdminPassword := adminPassword == ""
-	if generatedAdminPassword {
-		adminPassword, err = app.GenerateInitialAdminPassword()
-		if err != nil {
-			log.Fatalf("generate initial administrator password: %v", err)
-		}
-	}
-	adminUsername := envOrDefault("ADMIN_INITIAL_USERNAME", "admin")
-	adminCreated, err := app.EnsureInitialAdmin(ctx, store, adminUsername, adminPassword)
-	if err != nil {
-		log.Fatalf("initialize administrator account: %v", err)
-	}
-	if adminCreated {
-		if generatedAdminPassword {
-			log.Printf("Initial administrator created. Username: %s | Password: %s", adminUsername, adminPassword)
-		} else {
-			log.Printf("Initial administrator created. Username: %s | password read from ADMIN_INITIAL_PASSWORD", adminUsername)
+	if adminPassword := os.Getenv("ADMIN_INITIAL_PASSWORD"); adminPassword != "" {
+		adminUsername := envOrDefault("ADMIN_INITIAL_USERNAME", "admin")
+		if _, err := app.EnsureInitialAdmin(ctx, store, adminUsername, adminPassword); err != nil {
+			log.Fatalf("initialize administrator account: %v", err)
 		}
 	}
 

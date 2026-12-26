@@ -106,6 +106,8 @@ func New(db *storage.Store) (*Server, error) {
 	mux.HandleFunc("/api/db-connections", server.handleDBConnections)
 	mux.HandleFunc("/api/db-connections/", server.handleDBConnection)
 	mux.HandleFunc("/api/auth/login", server.handleLogin)
+	mux.HandleFunc("/api/auth/setup-status", server.handleSetupStatus)
+	mux.HandleFunc("/api/auth/setup", server.handleInitialSetup)
 	mux.HandleFunc("/api/auth/logout", server.handleLogout)
 	mux.HandleFunc("/api/auth/me", server.handleCurrentUser)
 	mux.HandleFunc("/api/admin/users", server.handleAdminUsers)

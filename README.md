@@ -18,7 +18,7 @@ Aplikasi web Go ringan untuk mengelola server SSH dalam workspace dan menjalanka
 
 2. Atur `POSTGRES_PASSWORD` dengan kata sandi yang kuat. Atur `SSH_DIR` ke direktori yang berisi berkas `known_hosts`. Jaga kerahasiaan `.env`; berkas ini tidak disertakan di Git.
 
-   Saat pertama kali dijalankan, aplikasi menambahkan akun administrator ke database PostgreSQL yang sudah ada tanpa menghapus tabel atau data. Atur `ADMIN_INITIAL_USERNAME` dan `ADMIN_INITIAL_PASSWORD` di `.env` untuk menentukan akun administrator pertama. Jika kata sandi awal tidak diisi, aplikasi membuat kata sandi lima karakter dan menampilkannya satu kali di log aplikasi (`docker compose logs app`). Kata sandi dibatasi hingga lima karakter tanpa persyaratan kompleksitas.
+   Saat pertama kali dijalankan tanpa user di database, halaman login menampilkan setup satu kali untuk membuat akun administrator pertama. Setup otomatis tertutup setelah akun dibuat. Anda juga dapat mengisi `ADMIN_INITIAL_USERNAME` dan `ADMIN_INITIAL_PASSWORD` di `.env` untuk membuat admin pertama dari konfigurasi saat startup. Password dibatasi maksimal lima karakter.
 
 3. Jalankan aplikasi dan database:
 

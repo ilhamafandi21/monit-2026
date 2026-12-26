@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"math/big"
 	"net/http"
 	"regexp"
 	"strings"
@@ -46,19 +45,6 @@ type userRequest struct {
 	Password string   `json:"password"`
 	IsAdmin  bool     `json:"isAdmin"`
 	Modules  []string `json:"modules"`
-}
-
-func GenerateInitialAdminPassword() (string, error) {
-	const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-	value := make([]byte, 5)
-	for index := range value {
-		number, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
-		if err != nil {
-			return "", err
-		}
-		value[index] = alphabet[number.Int64()]
-	}
-	return string(value), nil
 }
 
 func EnsureInitialAdmin(ctx context.Context, db *storage.Store, username, password string) (bool, error) {
@@ -114,7 +100,7 @@ func pbkdf2SHA256(password, salt []byte, iterations, length int) []byte {
 
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/auth/login" {
+		if r.URL.Path == "/api/auth/login" || r.URL.Path == "/api/auth/setup-status" || r.URL.Path == "/api/auth/setup" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -143,6 +129,59 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	hasUsers, err := s.db.HasUsers(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check initial setup")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"needsSetup": !hasUsers})
+}
+
+func (s *Server) handleInitialSetup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var request userRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Username = strings.TrimSpace(request.Username)
+	if !usernamePattern.MatchString(request.Username) {
+		writeError(w, http.StatusBadRequest, "username harus 3-64 karakter: huruf, angka, titik, garis bawah, atau tanda hubung")
+		return
+	}
+	if request.Password == "" || len([]rune(request.Password)) > 5 {
+		writeError(w, http.StatusBadRequest, "password wajib diisi dan maksimal 5 karakter")
+		return
+	}
+	salt, hash, err := hashPassword(request.Password)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not secure password")
+		return
+	}
+	id, err := newID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create user ID")
+		return
+	}
+	created, err := s.db.BootstrapAdministrator(r.Context(), id, request.Username, salt, hash)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create initial administrator")
+		return
+	}
+	if !created {
+		writeError(w, http.StatusConflict, "setup awal sudah selesai. Silakan masuk dengan akun yang tersedia")
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
 }
 
 var errMissingSession = errors.New("missing session")

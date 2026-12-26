@@ -13,16 +13,24 @@
   <div class="space-comets" aria-hidden="true"><span></span><span></span><span></span></div>
   <main class="login-card">
     <div class="login-header"><a class="brand login-brand" href="/" aria-label="SSH Monitor"><span class="brand-mark" aria-hidden="true">&gt;_</span><span>ssh<span class="brand-light">monitor</span></span></a><button id="theme-toggle" class="button button-muted" type="button" aria-label="Ganti tema">Tema terang</button></div>
-    <p class="eyebrow">AKSES APLIKASI</p>
-    <h1>Masuk</h1>
-    <p class="login-description">Masuk dengan akun yang telah dibuat administrator.</p>
+    <p class="eyebrow" id="auth-eyebrow">AKSES APLIKASI</p>
+    <h1 id="auth-title">Masuk</h1>
+    <p class="login-description" id="auth-description">Masuk dengan akun yang telah dibuat administrator.</p>
     <form id="login-form" class="login-form">
       <label>Username<input name="username" autocomplete="username" maxlength="64" required autofocus></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
       <p id="login-error" class="login-error" role="alert" hidden></p>
       <button class="button button-primary" type="submit">Masuk</button>
     </form>
-    <p class="login-footer">Akun administrator pertama dibuat saat aplikasi pertama kali dijalankan.</p>
+    <form id="setup-form" class="login-form" hidden>
+      <label>Username admin<input name="username" autocomplete="username" minlength="3" maxlength="64" required></label>
+      <label>Password (maksimal 5 karakter)<input name="password" type="password" autocomplete="new-password" minlength="1" maxlength="5" required></label>
+      <label>Ulangi password<input name="password-confirmation" type="password" autocomplete="new-password" minlength="1" maxlength="5" required></label>
+      <p id="setup-error" class="login-error" role="alert" hidden></p>
+      <button class="button button-primary" type="submit">Buat akun administrator</button>
+    </form>
+    <p id="login-success" class="login-success" role="status" hidden></p>
+    <p class="login-footer" id="login-footer">Setup admin hanya tersedia sebelum akun pertama dibuat.</p>
   </main>
   <script src="/static/login.js" defer></script>
 </body>

@@ -21,6 +21,12 @@ type UserCredential struct {
 	Hash []byte
 }
 
+func (s *Store) HasUsers(ctx context.Context) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM app_users)`).Scan(&exists)
+	return exists, err
+}
+
 func (s *Store) BootstrapAdministrator(ctx context.Context, id, username string, salt, hash []byte) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
