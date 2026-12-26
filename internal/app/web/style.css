@@ -577,6 +577,23 @@ code { color: #a4d8af; font: 10px var(--mono); }
 .auth-toolbar .button { min-height: 30px; }
 .admin-module { display: grid; gap: 14px; padding-top: 18px; }
 .admin-module[hidden] { display: none; }
+.admin-section-tabs { display: flex; gap: 6px; padding-bottom: 9px; border-bottom: 1px solid #293833; }
+.admin-users-panel[hidden], .admin-settings-panel[hidden] { display: none; }
+.admin-settings-panel { display: grid; gap: 14px; padding-top: 4px; }
+.factory-reset-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px; border-color: #583b39; }
+.factory-reset-card h3 { margin: 0 0 7px; color: #ffd0cb; font-size: 14px; }
+.factory-reset-card p { max-width: 640px; margin: 0; color: #b5a19e; font-size: 11px; line-height: 1.6; }
+.factory-reset-button { border: 1px solid #a62c25; background: #a62c25; color: #fff; }
+.factory-reset-button:hover:not(:disabled) { border-color: #c33b32; background: #c33b32; }
+.factory-reset-button:active:not(:disabled) { border-color: #87221d; background: #87221d; transform: translateY(1px); }
+.factory-reset-dialog { width: min(100% - 32px, 480px); max-height: calc(100% - 32px); padding: 24px; border: 1px solid #3a4541; border-radius: 12px; background: #141c18; color: #e2ebe5; box-shadow: 0 24px 80px #0008; }
+.factory-reset-dialog::backdrop { background: rgba(8, 12, 10, .72); backdrop-filter: blur(3px); }
+.factory-reset-dialog h2 { margin: 0 0 12px; color: #f0d1cd; font-size: 18px; }
+.factory-reset-dialog p { color: #b5a19e; font-size: 11px; line-height: 1.6; }
+.factory-reset-dialog label { display: grid; gap: 7px; margin: 18px 0 7px; color: #c8d1cb; font-size: 11px; }
+.factory-reset-dialog input { width: 100%; height: 38px; padding: 0 10px; border: 1px solid #46544c; border-radius: 7px; background: #0d1311; color: #fff; }
+.factory-reset-dialog .admin-form-actions { margin-top: 18px; }
+.factory-reset-dialog .factory-reset-button:disabled { opacity: .45; cursor: not-allowed; }
 .admin-user-form { display: grid; gap: 13px; padding: 18px; }
 .admin-user-form[hidden] { display: none; }
 .admin-user-form > label { display: grid; gap: 6px; color: #aab7af; font-size: 11px; }
@@ -840,3 +857,11 @@ html[data-theme="light"] .sql-result-filter-row th { border-color: #b9d6ed; back
 html[data-theme="light"] .sql-result-table td { border-color: #cbddea; }
 html[data-theme="light"] .toast { border-color: #a9cce5; background: #f5fbff; }
 html[data-theme="light"] .login-page { background: radial-gradient(circle at 50% 25%, #d8eeff, transparent 42%), #e8f4ff; }
+html[data-theme="light"] .admin-section-tabs { border-color: #b9d6ed; }
+html[data-theme="light"] .factory-reset-card { border-color: #e6a49f; background: #fff7f6; }
+html[data-theme="light"] .factory-reset-button { border-color: #d93025; background: #fce8e6; color: #000; }
+html[data-theme="light"] .factory-reset-button:hover:not(:disabled) { border-color: #d93025; background: #f7d5d2; }
+html[data-theme="light"] .factory-reset-button:active:not(:disabled) { border-color: #b3261e; background: #f2c5c1; }
+html[data-theme="light"] .factory-reset-dialog { border-color: #dadce0; background: #fff; color: #202124; }
+html[data-theme="light"] .factory-reset-dialog::backdrop { background: rgba(32, 33, 36, .55); }
+html[data-theme="light"] .factory-reset-dialog input { border-color: #a9cce5; background: #fff; color: #000; }

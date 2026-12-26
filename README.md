@@ -20,6 +20,8 @@ Aplikasi web Go ringan untuk mengelola server SSH dalam workspace dan menjalanka
 
    Saat pertama kali dijalankan tanpa user di database, halaman login menampilkan setup satu kali untuk membuat akun administrator pertama. Setup otomatis tertutup setelah akun dibuat. Anda juga dapat mengisi `ADMIN_INITIAL_USERNAME` dan `ADMIN_INITIAL_PASSWORD` di `.env` untuk membuat admin pertama dari konfigurasi saat startup. Password dibatasi maksimal lima karakter.
 
+   Administrator dapat membuka tab **Pengaturan** pada menu **Manajemen User** untuk menjalankan **Reset pabrik**. Aksi ini meminta konfirmasi dengan mengetik `RESET`, lalu menghapus semua akun dan data aplikasi dari PostgreSQL. Volume database dan konfigurasi deployment tetap ada; halaman setup admin pertama akan tersedia lagi.
+
 3. Jalankan aplikasi dan database:
 
    ```powershell

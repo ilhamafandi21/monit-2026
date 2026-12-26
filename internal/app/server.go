@@ -112,6 +112,7 @@ func New(db *storage.Store) (*Server, error) {
 	mux.HandleFunc("/api/auth/me", server.handleCurrentUser)
 	mux.HandleFunc("/api/admin/users", server.handleAdminUsers)
 	mux.HandleFunc("/api/admin/users/", server.handleAdminUser)
+	mux.HandleFunc("/api/admin/factory-reset", server.handleFactoryReset)
 	server.handler = localOnly(server.authMiddleware(mux))
 	return server, nil
 }

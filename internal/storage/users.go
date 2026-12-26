@@ -57,6 +57,13 @@ func (s *Store) BootstrapAdministrator(ctx context.Context, id, username string,
 			return false, fmt.Errorf("assign existing %s to first user: %w", table, err)
 		}
 	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO workspaces (id, title, owner_user_id)
+		SELECT 'default-' || $1, 'Default workspace', $1
+		WHERE NOT EXISTS (SELECT 1 FROM workspaces WHERE owner_user_id = $1)
+		ON CONFLICT (id) DO NOTHING`, id); err != nil {
+		return false, fmt.Errorf("create initial default workspace: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit initial user ownership: %w", err)
 	}
@@ -142,12 +149,23 @@ func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	return users, nil
 }
 
-func (s *Store) CreateUser(ctx context.Context, user User, workspaceID string, salt, hash []byte) error {
+func (s *Store) CreateUser(ctx context.Context, actorID string, user User, workspaceID string, salt, hash []byte) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	var lockResult interface{}
+	if err := tx.QueryRowContext(ctx, `SELECT pg_advisory_xact_lock(734622801)`).Scan(&lockResult); err != nil {
+		return fmt.Errorf("lock user creation: %w", err)
+	}
+	var actorIsAdmin bool
+	if err := tx.QueryRowContext(ctx, `SELECT is_admin FROM app_users WHERE id = $1`, actorID).Scan(&actorIsAdmin); err != nil {
+		return fmt.Errorf("verify administrator for user creation: %w", err)
+	}
+	if !actorIsAdmin {
+		return fmt.Errorf("administrator required for user creation")
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO app_users (id, username, password_salt, password_hash, is_admin) VALUES ($1, $2, $3, $4, $5)`, user.ID, user.Username, salt, hash, user.IsAdmin); err != nil {
 		return fmt.Errorf("insert user: %w", err)
 	}
@@ -159,6 +177,38 @@ func (s *Store) CreateUser(ctx context.Context, user User, workspaceID string, s
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit user creation: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) FactoryReset(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin factory reset: %w", err)
+	}
+	defer tx.Rollback()
+	var lockResult interface{}
+	if err := tx.QueryRowContext(ctx, `SELECT pg_advisory_xact_lock(734622801)`).Scan(&lockResult); err != nil {
+		return fmt.Errorf("lock factory reset: %w", err)
+	}
+	for _, table := range []string{
+		"auth_sessions",
+		"user_module_grants",
+		"db_connection_queries",
+		"db_connections",
+		"check_history",
+		"connections",
+		"url_check_history",
+		"url_checker_urls",
+		"workspaces",
+		"app_users",
+	} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table); err != nil {
+			return fmt.Errorf("clear %s during factory reset: %w", table, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit factory reset: %w", err)
 	}
 	return nil
 }

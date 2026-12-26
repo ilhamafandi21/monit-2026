@@ -336,7 +336,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		user := storage.User{ID: id, Username: strings.TrimSpace(request.Username), IsAdmin: request.IsAdmin, Modules: normalizeModules(request.Modules)}
-		if err := s.db.CreateUser(r.Context(), user, workspaceID, salt, hash); err != nil {
+		if err := s.db.CreateUser(r.Context(), requestUserID(r), user, workspaceID, salt, hash); err != nil {
 			writeError(w, http.StatusConflict, "username sudah digunakan atau user tidak bisa disimpan")
 			return
 		}
@@ -344,6 +344,32 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	default:
 		methodNotAllowed(w)
 	}
+}
+
+func (s *Server) handleFactoryReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var request struct {
+		Confirmation string `json:"confirmation"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.Confirmation != "RESET" {
+		writeError(w, http.StatusBadRequest, "konfirmasi reset tidak cocok")
+		return
+	}
+	if err := s.db.FactoryReset(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "reset pabrik gagal")
+		return
+	}
+	s.credentialsMu.Lock()
+	s.sessionPasswords = make(map[string]string)
+	s.dbPasswords = make(map[string]string)
+	s.credentialsMu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request) {

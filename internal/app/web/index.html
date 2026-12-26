@@ -214,6 +214,11 @@
     </section>
 
     <section id="admin-module" class="admin-module" hidden>
+      <nav class="admin-section-tabs" aria-label="Menu admin">
+        <button id="admin-users-tab" class="module-tab active" type="button" aria-pressed="true">Manajemen User</button>
+        <button id="admin-settings-tab" class="module-tab" type="button" aria-pressed="false">Pengaturan</button>
+      </nav>
+      <div id="admin-users-panel" class="admin-users-panel">
       <div class="section-heading"><div><p class="eyebrow">AKSES</p><h2>Manajemen User</h2></div><button id="add-user-button" class="button button-primary" type="button">+ Tambah user</button></div>
       <form id="admin-user-form" class="panel admin-user-form" hidden>
         <input name="id" type="hidden">
@@ -228,6 +233,24 @@
         <div class="admin-form-actions"><button id="cancel-user-button" class="button button-muted" type="button">Batal</button><button class="button button-primary" type="submit">Simpan user</button></div>
       </form>
       <div id="admin-user-list" class="admin-user-list"></div>
+      </div>
+      <section id="admin-settings-panel" class="admin-settings-panel" hidden>
+        <div><p class="eyebrow">SISTEM</p><h2>Pengaturan</h2></div>
+        <article class="panel factory-reset-card">
+          <div><h3>Reset pabrik</h3><p>Hapus semua akun, workspace, koneksi SSH dan database, URL tersimpan, serta seluruh riwayat. Setelah reset, aplikasi kembali ke setup admin pertama.</p></div>
+          <button id="factory-reset-open" class="button factory-reset-button" type="button">Reset pabrik</button>
+        </article>
+      </section>
+      <dialog id="factory-reset-dialog" class="factory-reset-dialog" aria-labelledby="factory-reset-title">
+        <form id="factory-reset-form">
+          <h2 id="factory-reset-title">Konfirmasi reset pabrik</h2>
+          <p>Reset ini menghapus seluruh data aplikasi dan semua akun. Data tidak dapat dipulihkan. Volume database tetap ada, tetapi isinya dikosongkan.</p>
+          <label for="factory-reset-confirmation">Ketik <strong>RESET</strong> untuk melanjutkan</label>
+          <input id="factory-reset-confirmation" name="confirmation" autocomplete="off" spellcheck="false" required>
+          <p id="factory-reset-error" class="login-error" role="alert" hidden></p>
+          <div class="admin-form-actions"><button id="factory-reset-cancel" class="button button-muted" type="button">Batal</button><button id="factory-reset-submit" class="button factory-reset-button" type="submit" disabled>Hapus semua data</button></div>
+        </form>
+      </dialog>
     </section>
 
     <footer class="footer"><span>SSH MONITOR <span class="footer-separator">/</span> LOCAL &amp; LIGHTWEIGHT</span><span>Host key diverifikasi oleh OpenSSH</span></footer>

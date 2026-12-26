@@ -4,6 +4,59 @@ const addUserButton = document.querySelector("#add-user-button");
 const cancelUserButton = document.querySelector("#cancel-user-button");
 const adminPasswordInput = adminUserForm.elements.password;
 const adminPasswordToggle = adminUserForm.querySelector(".password-toggle");
+const adminUsersTab = document.querySelector("#admin-users-tab");
+const adminSettingsTab = document.querySelector("#admin-settings-tab");
+const adminUsersPanel = document.querySelector("#admin-users-panel");
+const adminSettingsPanel = document.querySelector("#admin-settings-panel");
+const factoryResetDialog = document.querySelector("#factory-reset-dialog");
+const factoryResetForm = document.querySelector("#factory-reset-form");
+const factoryResetConfirmation = document.querySelector("#factory-reset-confirmation");
+const factoryResetSubmit = document.querySelector("#factory-reset-submit");
+const factoryResetError = document.querySelector("#factory-reset-error");
+
+function selectAdminPanel(panel) {
+  const showSettings = panel === "settings";
+  adminUsersPanel.hidden = showSettings;
+  adminSettingsPanel.hidden = !showSettings;
+  adminUsersTab.classList.toggle("active", !showSettings);
+  adminSettingsTab.classList.toggle("active", showSettings);
+  adminUsersTab.setAttribute("aria-pressed", String(!showSettings));
+  adminSettingsTab.setAttribute("aria-pressed", String(showSettings));
+}
+
+adminUsersTab.addEventListener("click", () => selectAdminPanel("users"));
+adminSettingsTab.addEventListener("click", () => selectAdminPanel("settings"));
+
+document.querySelector("#factory-reset-open").addEventListener("click", () => {
+  factoryResetForm.reset();
+  factoryResetSubmit.disabled = true;
+  factoryResetError.hidden = true;
+  factoryResetDialog.showModal();
+  factoryResetConfirmation.focus();
+});
+
+document.querySelector("#factory-reset-cancel").addEventListener("click", () => factoryResetDialog.close());
+factoryResetConfirmation.addEventListener("input", () => {
+  factoryResetSubmit.disabled = factoryResetConfirmation.value !== "RESET";
+});
+
+factoryResetForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (factoryResetConfirmation.value !== "RESET") return;
+  factoryResetSubmit.disabled = true;
+  factoryResetError.hidden = true;
+  try {
+    await request("/api/admin/factory-reset", {
+      method: "POST",
+      body: JSON.stringify({ confirmation: "RESET" }),
+    });
+    window.location.assign("/");
+  } catch (error) {
+    factoryResetError.textContent = error.message;
+    factoryResetError.hidden = false;
+    factoryResetSubmit.disabled = false;
+  }
+});
 
 function hideAdminPassword() {
   adminPasswordInput.type = "password";
