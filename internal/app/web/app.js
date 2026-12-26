@@ -924,7 +924,8 @@ async function initializeAuthenticatedApp() {
       if (tab.hasAttribute("data-admin-only")) tab.hidden = !user.isAdmin;
       else tab.hidden = !user.isAdmin && !(user.modules || []).includes(moduleGrantByID[tab.dataset.module]);
     }
-    const defaultTab = moduleTabs.find((tab) => !tab.hidden);
+    const defaultTab = moduleTabs.find((tab) => tab.dataset.module === "ssh-module" && !tab.hidden)
+      || moduleTabs.find((tab) => !tab.hidden);
     if (!defaultTab) return;
     const requestedModule = pageModuleRoutes[window.location.pathname];
     const activeTab = moduleTabs.find((tab) => !tab.hidden && tab.dataset.module === requestedModule) || defaultTab;
